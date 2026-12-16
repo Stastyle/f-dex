@@ -160,7 +160,7 @@
     <string name="help_touchpad_title">The touchpad</string>
     <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
     <string name="help_trouble_title">If something goes wrong</string>
-    <string name="help_trouble_text">No Chromecast found: make sure it is on and on the same network or hotspot, then search again or enter its address.\nDeX does not start: open Shizuku and check that it is running. After the phone restarts, Shizuku has to be started again.\nThe TV shows black: the app on screen blocks screen capture, as some video apps do.</string>
+    <string name="help_trouble_text">No Chromecast found: make sure it is on and on the same network or hotspot, then search again or enter its address.\nDeX does not start: open Shizuku and check that it is running. After the phone restarts, Shizuku has to be started again (with Wireless debugging, which needs Wi-Fi).\nThe TV shows black: the app on screen blocks screen capture, as some video apps do.</string>
 
     <!-- The cast sheet. -->
     <string name="cast_pick_title">Cast to</string>
