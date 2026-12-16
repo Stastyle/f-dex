@@ -2,6 +2,11 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.04.02
+
+- The page in the browser shows only what fits the moment: "Type the PIN" only while it asks for one, not next to "Disconnected" or "stopped on the phone".
+- The main card says DeX can also be in a computer's browser.
+
 ## v1.04.01
 
 - New: **DeX on a computer**. Tap **On a computer** and open the address the card shows in Chrome or Edge on a computer on the same Wi-Fi, or on the phone's hotspot. The browser shows DeX and controls it with the computer's mouse, wheel and keyboard. Nothing to install on the computer.

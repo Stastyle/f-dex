@@ -74,7 +74,7 @@
     <string name="hero_status_casting_sound">Casting · %1$dp · sound on the TV</string>
     <string name="hero_status_casting_quiet">Casting · %1$dp · no sound</string>
     <string name="hero_idle_title">Where should DeX run?</string>
-    <string name="hero_idle_text">On this phone\'s screen, or on a TV through a Chromecast.</string>
+    <string name="hero_idle_text">On this phone\'s screen, on a TV through a Chromecast, or in a computer\'s browser.</string>
     <string name="hero_idle_text_setup">Casting to a TV works now, as a mirror of the phone. Finish the setup above for DeX.</string>
     <string name="hero_starting_title">Starting DeX…</string>
     <string name="hero_starting_text">The first time, Android asks which app shows the desktop: pick One UI Home, then Always.</string>

@@ -68,6 +68,7 @@
 
   function doorPin(error) {
     showDoor();
+    $("door-text").hidden = false;
     $("pin-form").hidden = false;
     $("waiting").hidden = true;
     $("again").hidden = true;
@@ -78,6 +79,7 @@
 
   function doorWait(text) {
     showDoor();
+    $("door-text").hidden = true;
     $("pin-form").hidden = true;
     $("waiting").hidden = false;
     $("waiting-text").textContent = text;
@@ -87,6 +89,7 @@
 
   function doorEnd(text) {
     showDoor();
+    $("door-text").hidden = true;
     $("pin-form").hidden = true;
     $("waiting").hidden = true;
     $("again").hidden = false;
