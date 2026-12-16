@@ -18,8 +18,9 @@ import java.nio.ByteBuffer;
 
 /**
  * The phone's media sound (apps that allow playback capture: video, music, games) as 48 kHz
- * stereo Opus, one RTP frame per 20 ms Opus packet. Runs on its own thread. The sound comes from
- * the screen capture, or with DeX on the TV from the Shizuku service (see ShellSound).
+ * stereo Opus, one frame per 20 ms Opus packet (an RTP frame for the TV, a WebSocket message for
+ * a computer). Runs on its own thread. The sound comes from the screen capture, or with DeX on
+ * the TV or a computer from the Shizuku service (see ShellSound).
  */
 final class AudioCapture {
 
@@ -33,7 +34,7 @@ final class AudioCapture {
     private static final long STALL_NS = 200_000_000L;
 
     private final MediaProjection projection;
-    private RtpSender sender;
+    private VideoCapture.Sink sender;
     /** The screen capture's sound; null once the service's is used instead. */
     private AudioRecord record;
     /** The service's sound, PCM like record's; null while record is used. */
@@ -44,6 +45,19 @@ final class AudioCapture {
 
     AudioCapture(MediaProjection projection) {
         this.projection = projection;
+    }
+
+    /** The Shizuku service's sound (see DexController.soundOn), encoded; this owns {@code pcm}. */
+    static AudioCapture fromShell(ParcelFileDescriptor pcm) throws IOException {
+        AudioCapture a = new AudioCapture(null);
+        a.shellPcm = pcm;
+        try {
+            a.openCodec();
+        } catch (IOException | RuntimeException e) {
+            a.stop();
+            throw e;
+        }
+        return a;
     }
 
     /** Opens playback capture; the caller has checked RECORD_AUDIO. */
@@ -78,6 +92,10 @@ final class AudioCapture {
      */
     void prepare() throws IOException {
         record = openRecord(projection);
+        openCodec();
+    }
+
+    private void openCodec() throws IOException {
         MediaFormat f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, RATE, CHANNELS);
         f.setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE);
         f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK_FRAMES * BYTES_PER_FRAME);
@@ -108,7 +126,7 @@ final class AudioCapture {
     }
 
     /** Starts recording; every encoded packet goes to {@code sender}. */
-    void start(RtpSender sender) {
+    void start(VideoCapture.Sink sender) {
         this.sender = sender;
         if (record != null) record.startRecording();
         running = true;

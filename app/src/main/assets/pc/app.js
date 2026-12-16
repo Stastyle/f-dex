@@ -1,7 +1,8 @@
 // DeX on a computer: the page the phone serves. It lets the computer in with the PIN, shows the
-// phone's H.264 stream of the DeX desktop with WebCodecs, and sends the mouse, wheel and keys
-// back. Messages are JSON text; video comes as binary: a byte of flags (bit 0: key frame), the
-// time stamp in microseconds (8 bytes, big-endian), then the frame in Annex B.
+// phone's H.264 stream of the DeX desktop with WebCodecs, plays the phone's sound, and sends the
+// mouse, wheel and keys back. Messages are JSON text; video and sound come as binary: a byte of
+// flags (bit 0: key frame, bit 1: sound), the time stamp in microseconds (8 bytes, big-endian),
+// then the frame in Annex B, or one Opus packet (48 kHz stereo, 20 ms).
 "use strict";
 
 (() => {
@@ -30,6 +31,16 @@
   const MAX_QUEUE = 6;
   /** MouseEvent.buttons bit of each MouseEvent.button. */
   const BUTTON_BITS = [1, 4, 2, 8, 16];
+  /** The sound switch, kept across visits: "off" leaves the sound on the phone. */
+  const SOUND = "fdex.sound";
+  const SOUND_RATE = 48000;
+  /** Sound plays this far behind its arrival, to ride out the network; more after drops. */
+  const SOUND_LEAD_S = 0.06;
+  const SOUND_LEAD_MAX_S = 0.24;
+  /** Queued this much beyond the lead, the sound is late (a burst after a stall): skip ahead. */
+  const SOUND_SLACK_S = 0.1;
+  /** Ran dry again within this long: the network needs a longer lead. */
+  const SOUND_DRY_MS = 10000;
 
   let ws = null;
   /** The phone said why it is over: no reconnecting. */
@@ -63,6 +74,16 @@
   let wheelTimer = 0;
   let sizeTimer = 0;
   let barTimer = 0;
+
+  const canHear = typeof AudioDecoder !== "undefined" && typeof AudioContext !== "undefined";
+  let soundWanted = canHear && localStorage.getItem(SOUND) !== "off";
+  /** The phone said its sound comes (null: not said yet). */
+  let soundComes = null;
+  let audio = null;
+  let audioDecoder = null;
+  let playAt = 0;
+  let lead = SOUND_LEAD_S;
+  let lastDry = 0;
 
   // ---- The door: PIN, waiting, why not ----
 
@@ -144,15 +165,11 @@
     clearTimeout(retryTimer);
     abandon();
     ended = false;
-    const token = sessionStorage.getItem(TOKEN);
     const s = new WebSocket("wss://" + location.host + "/ws");
     s.binaryType = "arraybuffer";
     ws = s;
     s.onopen = () => {
-      const hello = Object.assign({ t: "hello" }, windowSize());
-      if (token) hello.token = token;
-      if (typedPin) hello.pin = typedPin;
-      send(hello);
+      send(hello(typedPin));
       startPing();
     };
     s.onmessage = (e) => {
@@ -172,6 +189,14 @@
     s.onclose = () => {
       if (s === ws) closed();
     };
+  }
+
+  function hello(typedPin) {
+    const m = Object.assign({ t: "hello", sound: soundWanted }, windowSize());
+    const token = sessionStorage.getItem(TOKEN);
+    if (token) m.token = token;
+    if (typedPin) m.pin = typedPin;
+    return m;
   }
 
   /** Lets go of the socket without waiting for it to close. */
@@ -232,6 +257,11 @@
         break;
       case "video":
         newVideo(m.w, m.h);
+        break;
+      case "sound":
+        soundComes = !!m.on;
+        if (!soundComes) resetSound();
+        soundButton();
         break;
       case "pong":
         lastPong = performance.now();
@@ -324,6 +354,7 @@
     layout();
     canvas.focus();
     showBar(4000);
+    wakeSound();
     if (!history.state || !history.state.fdex) history.pushState({ fdex: 1 }, "");
     statsTimer = setInterval(stats, 1000);
     stats();
@@ -335,6 +366,9 @@
     hideNotice();
     clearInterval(statsTimer);
     closeDecoder();
+    resetSound();
+    soundComes = null;
+    if (audio) audio.suspend().catch(() => {});
     videoW = videoH = 0;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
@@ -414,16 +448,38 @@
     canvas.focus();
   });
 
+  /** Disconnect: the phone ends DeX at once, also while this page is reconnecting. */
   $("leave").addEventListener("click", () => {
-    send({ t: "bye" });
+    const reconnecting = retryUntil > 0;
+    clearTimeout(retryTimer);
+    retryUntil = 0;
     ended = true;
-    const s = ws;
+    let s = ws;
     ws = null;
     stopPing();
-    // Let "bye" go out before the socket closes.
-    if (s) setTimeout(() => s.close(), 100);
+    if (!s && reconnecting && sessionStorage.getItem(TOKEN)) s = new WebSocket("wss://" + location.host + "/ws");
+    if (s) goodbye(s);
     doorEnd("Disconnected.");
   });
+
+  /** Says "bye" on {@code s} (after "hello", if it is still opening), then closes it. */
+  function goodbye(s) {
+    s.onmessage = s.onclose = null;
+    const bye = () => {
+      s.send(JSON.stringify({ t: "bye" }));
+      // Let "bye" go out before the socket closes.
+      setTimeout(() => s.close(), 100);
+    };
+    if (s.readyState === WebSocket.OPEN) {
+      s.onopen = null;
+      bye();
+    } else if (s.readyState === WebSocket.CONNECTING) {
+      s.onopen = () => {
+        s.send(JSON.stringify(hello(null)));
+        bye();
+      };
+    }
+  }
 
   function showBar(ms) {
     bar.classList.remove("away");
@@ -455,6 +511,10 @@
   function frame(buf) {
     if (!inside || buf.byteLength < 10) return;
     const bytes = new Uint8Array(buf);
+    if (bytes[0] & 2) {
+      soundPacket(buf);
+      return;
+    }
     const key = (bytes[0] & 1) === 1;
     const timestamp = Number(new DataView(buf).getBigUint64(1));
     const data = bytes.subarray(9);
@@ -554,6 +614,128 @@
     return (b < 16 ? "0" : "") + b.toString(16).toUpperCase();
   }
 
+  // ---- Sound ----
+
+  /** The sound switch: on, the phone's sound plays here and the phone is silent. */
+  $("sound").addEventListener("click", () => {
+    soundWanted = !soundWanted;
+    localStorage.setItem(SOUND, soundWanted ? "on" : "off");
+    if (soundWanted) {
+      wakeSound();
+    } else {
+      resetSound();
+      if (audio) audio.suspend().catch(() => {});
+    }
+    soundComes = null;
+    soundButton();
+    send({ t: "sound", on: soundWanted });
+    canvas.focus();
+  });
+
+  function soundButton() {
+    const b = $("sound");
+    b.hidden = !canHear;
+    b.setAttribute("aria-pressed", soundWanted ? "true" : "false");
+    if (!soundWanted) {
+      b.textContent = "Sound off";
+      b.title = "The phone plays its own sound. Click to hear it here.";
+    } else if (soundComes === false) {
+      b.textContent = "No sound";
+      b.title = "The phone could not send its sound. Click twice to try again.";
+    } else if (audio && audio.state !== "running") {
+      b.textContent = "Click for sound";
+      b.title = "The browser plays sound only after a click on the page.";
+    } else {
+      b.textContent = "Sound on";
+      b.title = "The phone's sound plays here, and the phone is silent. Click to leave it on the phone.";
+    }
+  }
+
+  /** Browsers start sound only after a click or a key on the page: called from those. */
+  function wakeSound() {
+    if (!soundWanted || !inside) return;
+    if (!audio) {
+      try {
+        audio = new AudioContext({ sampleRate: SOUND_RATE, latencyHint: "interactive" });
+      } catch (err) {
+        console.warn("sound: " + err);
+        return;
+      }
+      audio.onstatechange = soundButton;
+      soundButton();
+    }
+    if (audio.state === "suspended") audio.resume().catch(() => {});
+  }
+
+  function soundPacket(buf) {
+    if (!soundWanted || !audio || audio.state !== "running") return;
+    if (!audioDecoder || audioDecoder.state === "closed") {
+      try {
+        audioDecoder = new AudioDecoder({
+          output: play,
+          error: (err) => {
+            console.warn("sound: " + err);
+            audioDecoder = null;
+          },
+        });
+        audioDecoder.configure({ codec: "opus", sampleRate: SOUND_RATE, numberOfChannels: 2 });
+      } catch (err) {
+        console.warn("sound: " + err);
+        audioDecoder = null;
+        return;
+      }
+    }
+    if (audioDecoder.decodeQueueSize > 10) return;
+    const timestamp = Number(new DataView(buf).getBigUint64(1));
+    try {
+      audioDecoder.decode(new EncodedAudioChunk({ type: "key", timestamp, data: new Uint8Array(buf, 9) }));
+    } catch (err) {
+      console.warn("sound: " + err);
+      resetSound();
+    }
+  }
+
+  /** One decoded packet, right after the one before, a little behind now. */
+  function play(data) {
+    const ctx = audio;
+    if (!ctx || !soundWanted || !inside) {
+      data.close();
+      return;
+    }
+    const b = ctx.createBuffer(data.numberOfChannels, data.numberOfFrames, data.sampleRate);
+    for (let c = 0; c < data.numberOfChannels; c++) {
+      data.copyTo(b.getChannelData(c), { planeIndex: c, format: "f32-planar" });
+    }
+    data.close();
+    const now = ctx.currentTime;
+    if (playAt < now) {
+      // Ran dry: the network paused, or this is the start. Twice in a while: wait longer.
+      const t = performance.now();
+      if (playAt > 0 && t - lastDry < SOUND_DRY_MS) lead = Math.min(SOUND_LEAD_MAX_S, lead + 0.02);
+      if (playAt > 0) lastDry = t;
+      playAt = now + lead;
+    } else if (playAt - now > lead + SOUND_SLACK_S) {
+      return;  // late: let what is queued play out, and catch up to now
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(playAt);
+    playAt += b.duration;
+  }
+
+  function resetSound() {
+    if (audioDecoder && audioDecoder.state !== "closed") {
+      try {
+        audioDecoder.close();
+      } catch (err) {
+        // closed
+      }
+    }
+    audioDecoder = null;
+    playAt = 0;
+  }
+
   // ---- The mouse ----
 
   function mods(e) {
@@ -593,6 +775,7 @@
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     canvas.focus();
+    wakeSound();
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch (err) {
@@ -666,6 +849,7 @@
 
   window.addEventListener("keydown", (e) => {
     if (!inside || e.isComposing || e.keyCode === 229) return;
+    wakeSound();
     if (e.code === "F11") return;  // the browser's full screen
     const altGr = e.getModifierState && e.getModifierState("AltGraph");
     const printable = Array.from(e.key).length === 1;
@@ -702,6 +886,7 @@
 
   // ---- Start ----
 
+  soundButton();
   if (!window.isSecureContext || typeof VideoDecoder === "undefined") {
     $("no-codecs").hidden = false;
     $("pin-go").disabled = true;

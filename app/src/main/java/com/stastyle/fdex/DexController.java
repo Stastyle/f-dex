@@ -425,11 +425,16 @@ final class DexController {
      * if DeX is not on or Android refused. Waits for the service, so not on the main thread.
      */
     ParcelFileDescriptor soundOn(int rate) {
+        return soundOn(rate, true);
+    }
+
+    /** As {@link #soundOn(int)}; the phone plays the sound too only if {@code onPhoneToo}. */
+    ParcelFileDescriptor soundOn(int rate, boolean onPhoneToo) {
         IFdexDisplay l = link;
         if (state != State.ON || l == null) return null;
         try {
             return worker.submit(() -> {
-                ParcelFileDescriptor pcm = l.soundOn(rate);
+                ParcelFileDescriptor pcm = l.soundCapture(rate, onPhoneToo);
                 if (pcm == null) Log.w(TAG, "no sound from the service: " + l.lastError());
                 return pcm;
             }).get(5, TimeUnit.SECONDS);
@@ -489,7 +494,8 @@ final class DexController {
         lastError = null;
         setState(State.CONNECTING);
         try {
-            FdexService.start(app);
+            // On a computer, the computer's notification says so and keeps the process alive.
+            if (tv == null || tv.where() != Where.PC) FdexService.start(app);
         } catch (IllegalStateException e) {
             // Started from the background for a cast: the cast's own foreground service keeps
             // the process alive instead.

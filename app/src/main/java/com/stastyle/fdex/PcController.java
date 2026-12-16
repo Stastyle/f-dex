@@ -52,6 +52,8 @@ final class PcController {
     static final long IDLE_WAITING_MS = 10 * 60_000;
     /** A computer that has not touched DeX this long, with the phone locked as long: stop. */
     static final long IDLE_ON_MS = 30 * 60_000;
+    /** How often the addresses are looked at while waiting: Wi-Fi, a hotspot or a cable comes and goes. */
+    private static final long ADDRESS_CHECK_MS = 3000;
     private static final String TAG = FdexDisplayService.TAG;
 
     @SuppressLint("StaticFieldLeak") // holds the application context only
@@ -68,6 +70,8 @@ final class PcController {
         final JSONObject hello;
         /** The latest window size, from the hello or a size message since. */
         volatile JSONObject size;
+        /** The page's sound switch, from the hello or a sound message since. */
+        volatile boolean sound;
         /** Set once admitted. */
         volatile PcSession session;
 
@@ -75,6 +79,7 @@ final class PcController {
             this.link = link;
             this.hello = hello;
             this.size = hello;
+            this.sound = hello.optBoolean("sound");
         }
     }
 
@@ -97,6 +102,16 @@ final class PcController {
     private volatile long lastInput;
 
     private final Runnable askTimeout = () -> answer(false);
+    /** The addresses last shown, to tell the screen and the notification when they change. */
+    private List<String> shownUrls = new ArrayList<>();
+    private final Runnable addressCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (state != State.WAITING) return;
+            if (!urls().equals(shownUrls)) notifyListeners();
+            main.postDelayed(this, ADDRESS_CHECK_MS);
+        }
+    };
 
     private PcController(Context app) {
         this.app = app;
@@ -325,6 +340,8 @@ final class PcController {
                     s.message(link, m);
                 } else if ("size".equals(t)) {
                     visitor.size = m;
+                } else if ("sound".equals(t)) {
+                    visitor.sound = m.optBoolean("on");
                 }
             }
         } catch (IOException | JSONException e) {
@@ -356,7 +373,7 @@ final class PcController {
         if (!token.isEmpty() && gate.valid(token, address)) {
             if (session != null && session.address.equals(address)) {
                 v.session = session;
-                session.attach(link, token, v.size);
+                session.attach(link, token, v.size, v.sound);
                 notifyListeners();
             } else if (session == null && asking == null) {
                 begin(v, token);
@@ -399,7 +416,7 @@ final class PcController {
         if (session != null) {
             // The computer showing DeX, in a new tab or browser: it already has the user's yes.
             v.session = session;
-            session.attach(link, gate.issue(address), v.size);
+            session.attach(link, gate.issue(address), v.size, v.sound);
             notifyListeners();
             return;
         }
@@ -415,7 +432,7 @@ final class PcController {
         session = s;
         v.session = s;
         lastInput = SystemClock.elapsedRealtime();
-        s.attach(v.link, token, v.size);
+        s.attach(v.link, token, v.size, v.sound);
         setState(State.ON);
     }
 
@@ -428,7 +445,14 @@ final class PcController {
             notifyListeners();
         }
         PcSession s = v.session;
-        if (s != null && s == session) s.lost(v.link, bye);
+        if (s != null && s == session) {
+            s.lost(v.link, bye);
+        } else if (s == null && bye && session != null && gate != null
+                && session.address.equals(v.link.address)
+                && gate.valid(v.hello.optString("token", ""), v.link.address)) {
+            // Disconnect while the page was reconnecting: its bye came before it was let back in.
+            session.close("bye");
+        }
     }
 
     /** Tells the page why it cannot come in ("pin", "locked", "busy", "refused", "stopped"), and closes. */
@@ -439,10 +463,13 @@ final class PcController {
 
     private void setState(State s) {
         state = s;
+        main.removeCallbacks(addressCheck);
+        if (s == State.WAITING) main.postDelayed(addressCheck, ADDRESS_CHECK_MS);
         notifyListeners();
     }
 
     private void notifyListeners() {
+        shownUrls = urls();
         for (Listener l : listeners) l.onPcStateChanged(state);
     }
 }

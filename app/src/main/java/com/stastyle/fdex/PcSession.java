@@ -3,6 +3,7 @@ package com.stastyle.fdex;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
@@ -29,11 +30,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * DeX on one computer the user allowed: the desktop drawn into a video encoder at the size of the
  * computer's browser window, its frames sent to the page, and the page's mouse, wheel and keys
- * injected back into DeX. Outlives a dropped connection by {@link #GRACE_MS}, so a reload or a
- * Wi-Fi hiccup picks up where it was.
+ * injected back into DeX. The phone's sound goes to the page too while it wants it, and the phone
+ * itself is silent meanwhile. Outlives a dropped connection by {@link #GRACE_MS}, so a reload or
+ * a Wi-Fi hiccup picks up where it was.
  *
  * <p>Threads: the connection's own thread reads the page's messages and injects input; a video
- * thread makes and replaces encoders as the window changes size; the rest is the main thread's.
+ * thread makes and replaces encoders as the window changes size, and starts and stops the sound;
+ * the rest is the main thread's.
  */
 final class PcSession {
 
@@ -72,6 +75,10 @@ final class PcSession {
     private final PcRate rate = new PcRate(PcView.MIN_BIT_RATE, SystemClock.uptimeMillis());
     /** The desktop's size the page's pointer positions refer to. */
     private volatile PcView.Fit live;
+    /** The phone's sound on its way to the page; null while it is not. */
+    private AudioCapture sound;
+    /** The page plays the sound (its own switch); set by the connection's thread. */
+    private volatile boolean soundWanted;
 
     // The main thread's.
     /** The encoder surface DeX was last shown on. */
@@ -108,9 +115,10 @@ final class PcSession {
 
     /**
      * The page (new, or back after a drop) talks to this session from now on, with {@code token}
-     * to come back with; {@code hello} has its window's size. Main thread.
+     * to come back with; {@code size} has its window's size, {@code sound} its sound switch. Main
+     * thread.
      */
-    void attach(PcLink l, String token, JSONObject hello) {
+    void attach(PcLink l, String token, JSONObject size, boolean sound) {
         if (ended) return;
         main.removeCallbacks(graceOver);
         PcLink old = link;
@@ -118,6 +126,8 @@ final class PcSession {
         this.token = token;
         if (old != null && old != l) {
             stopped(old, "replaced");
+            // The old page may have left a button or a key down; the new one starts with none.
+            releaseInput();
         }
         JSONObject welcome = message("welcome");
         try {
@@ -128,7 +138,9 @@ final class PcSession {
         }
         l.send(welcome);
         Log.i(TAG, "computer " + address + ": connected");
-        resize(hello);
+        soundWanted = sound;
+        resize(size);
+        onVideo(this::updateSound);
     }
 
     String token() {
@@ -149,6 +161,8 @@ final class PcSession {
             return;
         }
         Log.i(TAG, "computer " + address + ": connection lost, waiting " + GRACE_MS / 1000 + " s");
+        // The phone plays its own sound again until the page is back.
+        onVideo(this::updateSound);
         main.postDelayed(graceOver, GRACE_MS);
         owner.changed();
     }
@@ -189,6 +203,10 @@ final class PcSession {
                     if (capture != null) capture.requestKeyFrame();
                 });
                 break;
+            case "sound":
+                soundWanted = m.optBoolean("on");
+                onVideo(this::updateSound);
+                break;
             default:
                 break;
         }
@@ -212,6 +230,7 @@ final class PcSession {
         if (keyboard && !dex.onTv()) dex.keyboardOff();
         keyboard = false;
         Runnable stopAll = () -> onVideo(() -> {
+            stopSound();
             if (capture != null) encoders.add(capture);
             capture = null;
             for (VideoCapture c : encoders) c.stop();
@@ -352,6 +371,7 @@ final class PcSession {
             keyboard = true;
             dex.keyboardOn();
         });
+        updateSound();
     }
 
     private void announce(PcView.Fit f) {
@@ -391,6 +411,64 @@ final class PcSession {
         return queued ? 0 : -1;
     }
 
+    // ---- sound ----
+
+    /**
+     * Video thread: the sound goes to the page while it is connected, wants it, and DeX shows on
+     * it; else the phone plays it again. Tells the page whether its sound now comes.
+     */
+    private void updateSound() {
+        PcLink l = link;
+        boolean on = !ended && soundWanted && l != null && capture != null;
+        if (on == (sound != null)) return;
+        if (!on) {
+            stopSound();
+            Log.i(TAG, "computer " + address + ": sound back on the phone");
+        } else {
+            ParcelFileDescriptor pcm = dex.soundOn(AudioCapture.RATE, false);
+            if (pcm == null) {
+                Log.w(TAG, "computer " + address + ": no sound: " + dex.lastError());
+            } else {
+                try {
+                    sound = AudioCapture.fromShell(pcm);
+                    sound.start(this::sendSound);
+                    Log.i(TAG, "computer " + address + ": sound on the computer");
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "computer " + address + ": no sound encoder: " + e);
+                    sound = null;
+                }
+            }
+        }
+        JSONObject m = message("sound");
+        try {
+            m.put("on", sound != null);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        if (l != null) l.send(m);
+    }
+
+    /** Video thread. Closing the pipe ends the service's capture, and the phone plays again. */
+    private void stopSound() {
+        if (sound == null) return;
+        sound.stop();
+        sound = null;
+    }
+
+    /** The sound's thread: one Opus packet, after the same header as a frame's (flags 2: sound). */
+    private int sendSound(byte[] packet, int length, boolean key, long captureNs, long nowNs) {
+        PcLink l = link;
+        if (l == null) return -1;
+        byte[] prefix = new byte[9];
+        prefix[0] = 2;
+        long us = captureNs / 1000;
+        for (int i = 8; i >= 1; i--) {
+            prefix[i] = (byte) us;
+            us >>>= 8;
+        }
+        return l.sound(prefix, packet, length) ? 0 : -1;
+    }
+
     // ---- input ----
 
     /** A pointer move, press or release at the page's spot (0..1 across the picture). */
@@ -411,7 +489,7 @@ final class PcSession {
                         keyTap(-b, meta);
                         return;
                     }
-                    if ((buttons & b) != 0) return;
+                    if (b == 0 || (buttons & b) != 0) return;  // a button DeX has no use for, or down already
                     boolean first = buttons == 0;
                     buttons |= b;
                     long now = SystemClock.uptimeMillis();
@@ -424,7 +502,7 @@ final class PcSession {
                 }
                 case "up": {
                     int b = button(m.optInt("b"));
-                    if (b < 0 || (buttons & b) == 0) return;
+                    if (b <= 0 || (buttons & b) == 0) return;
                     buttons &= ~b;
                     long now = SystemClock.uptimeMillis();
                     motion(MotionEvent.ACTION_BUTTON_RELEASE, b, meta, now);
@@ -441,7 +519,7 @@ final class PcSession {
 
     /**
      * A browser's mouse button (MouseEvent.button) as a MotionEvent button; the back and forward
-     * side buttons as minus their key code, since DeX takes those as keys.
+     * side buttons as minus their key code, since DeX takes those as keys; 0 for any other.
      */
     private static int button(int b) {
         switch (b) {

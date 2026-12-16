@@ -13,8 +13,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * One WebSocket to a computer's page. What goes out waits in a {@link PcQueue} for its own
- * thread, so a slow network drops video frames instead of holding up DeX's encoder or the input
- * coming in; the connection's own thread reads the page's messages.
+ * thread, so a slow network drops video frames (and sound, if it stalls) instead of holding up
+ * DeX's encoders or the input coming in; the connection's own thread reads the page's messages.
  */
 final class PcLink {
 
@@ -92,6 +92,11 @@ final class PcLink {
     /** Queues a video frame; false if it was dropped. */
     boolean frame(byte[] prefix, byte[] data, int length, boolean key) {
         return queue.frame(prefix, data, length, key);
+    }
+
+    /** Queues a sound packet; false if it was dropped. */
+    boolean sound(byte[] prefix, byte[] data, int length) {
+        return queue.sound(prefix, data, length);
     }
 
     /** Closes the socket after what is queued so far, as a WebSocket close with {@code reason}. */

@@ -2,6 +2,7 @@ package com.stastyle.fdex;
 
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -52,6 +53,8 @@ final class PcServer {
     private static final int IDLE_TIMEOUT_MS = 30_000;
     /** The first byte of a TLS handshake record. */
     private static final int TLS_HANDSHAKE = 0x16;
+    /** A page's last words ("stopped") get this long to go out before its socket closes. */
+    private static final int LINGER_MS = 1000;
     private static final String[] FILES = {"index.html", "app.js", "app.css"};
     private static final String TAG = FdexDisplayService.TAG;
 
@@ -111,8 +114,14 @@ final class PcServer {
         } catch (IOException ignored) {
             // closed anyway
         }
-        for (Socket s : open) quietly(s);
+        // The connections a moment later, once the pages heard why.
+        Socket[] left = open.toArray(new Socket[0]);
         open.clear();
+        if (left.length == 0) return;
+        new Thread(() -> {
+            SystemClock.sleep(LINGER_MS);
+            for (Socket s : left) quietly(s);
+        }, "fdex-pc-close").start();
     }
 
     private void accept() {
