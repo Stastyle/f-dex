@@ -46,5 +46,38 @@
     <string name="help_title">How to use</string>
     <string name="help">1. Shizuku has to be running.\n2. Add the DeX button to quick settings and tap it.\n3. The first time, Android asks which app shows the desktop: pick \"One UI Home\", then \"Always\".\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap the button again or \"Stop\" in the notification. Open windows move to the phone screen.</string>
 
+    <string name="cast_section_title">Cast to a TV</string>
+    <string name="cast_tile_label">Cast</string>
+    <string name="cast_channel_name">Casting</string>
+    <string name="cast_channel_description">Shown while the screen is cast to a TV.</string>
+    <string name="cast_notif_on">Casting to %1$s</string>
+    <string name="cast_notif_connecting">Connecting to %1$s…</string>
+    <string name="cast_notif_text">The TV shows this phone\'s screen</string>
+    <string name="cast_searching">Looking for a Chromecast…</string>
+    <string name="cast_none_title">No Chromecast found</string>
+    <string name="cast_none_text">Make sure the Chromecast is on and connected to this phone\'s hotspot or to the same Wi-Fi, then search again.</string>
+    <string name="cast_search_again">Search again</string>
+    <string name="cast_enter_address">Enter address</string>
+    <string name="cast_pick_title">Cast to</string>
+    <string name="cast_connecting_to">Connecting to %1$s…</string>
+    <string name="cast_not_found_at">No Chromecast answers at %1$s</string>
+    <string name="status_cast">Cast: %1$s</string>
+    <string name="cast_on">casting to %1$s</string>
+    <string name="cast_connecting">connecting to %1$s…</string>
+    <string name="cast_off">off</string>
+    <string name="button_cast">Cast the screen</string>
+    <string name="button_cast_choose">Cast to another device…</string>
+    <string name="button_cast_stop">Stop casting</string>
+    <string name="button_add_cast_tile">Add the Cast button to quick settings</string>
+    <string name="toast_cast_tile_exists">The Cast button is already in quick settings.</string>
+    <string name="cast_audio">Play the sound on the TV</string>
+    <string name="cast_help">Works over the phone\'s own hotspot too, where Android\'s screen casting finds nothing:\n1. Turn the hotspot on and connect the Chromecast to it (once, in the Google Home app).\n2. Tap Cast. F-Dex finds the Chromecast and the TV shows the phone\'s screen, sound included.\n3. With Shizuku running, Android asks to allow screen capture only the first time.\nApps that block screen capture (some with DRM video) show black on the TV.</string>
+    <string name="error_cast_connect_failed">Could not reach the Chromecast.</string>
+    <string name="error_cast_launch_failed">The Chromecast did not start screen mirroring.</string>
+    <string name="error_cast_rejected">The Chromecast refused the video stream.</string>
+    <string name="error_cast_ended_by_tv">Casting was stopped on the TV.</string>
+    <string name="error_cast_connection_lost">Lost the connection to the Chromecast.</string>
+    <string name="error_cast_no_projection">Screen capture was not allowed.</string>
+
     <string name="version">Version %1$s</string>
 </resources>
