@@ -31,7 +31,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back.
 5. To end DeX, tap **Stop DeX**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
+The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV and in the car), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
 
@@ -69,8 +69,8 @@ Safety: it is off until you start it; the PIN is new every time and five wrong o
 ### DeX in Android Auto
 
 1. Android Auto shows apps that do not come from Google Play only with its developer setting: in Android Auto's settings, tap the version 10 times, then in the menu's **Developer settings** turn on **Unknown sources**.
-2. Connect the phone to the car and open **F-Dex** in the car's app list. DeX starts and fills the car's screen.
-3. Tap to click, double-tap to open, swipe to scroll. If a swipe does nothing, tap the arrows button on the right first.
+2. Connect the phone to the car and open **F-Dex** in the car's app list. DeX starts and fills the car's screen. The desktop size setting on the phone sets how big it looks there (Normal is bigger than Android Auto's own density, which looks tiny from the driver's seat).
+3. Tap to click, swipe to scroll. An icon on the taskbar or in the apps list opens with one tap; an icon on the desktop takes a double tap (or a second tap: the first selects it). If a swipe does nothing, tap the arrows button on the right first.
 4. **Stop** on the car's screen stops DeX. Another app on the car's screen leaves DeX running unseen; open F-Dex again to see it.
 
 This is for testing while parked: F-Dex does not limit itself while the car moves, so do not use it while driving.

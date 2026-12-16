@@ -164,13 +164,23 @@ final class DexController {
     }
 
     /**
-     * The desktop size setting changed: DeX on the TV takes it at once; on the phone it applies
-     * when the activity's surface is attached again.
+     * The desktop size setting changed: DeX on the TV or in the car takes it at once; on the
+     * phone it applies when the activity's surface is attached again.
      */
     void densityChanged() {
-        // A computer's follows its window (see PcSession), the car's its screen (see CarScreen).
-        if (tv == null || tv.where() != Where.TV) return;
-        tv = new Sink(tv.surface(), tv.width(), tv.height(), Density.tvDpi(app), Where.TV);
+        // A computer's follows its window (see PcSession).
+        Sink t = tv;
+        if (t == null) return;
+        int dpi;
+        if (t.where() == Where.TV) {
+            dpi = Density.tvDpi(app);
+        } else if (t.where() == Where.CAR) {
+            dpi = Density.carDpi(t.width(), t.height(), Density.level(app));
+        } else {
+            return;
+        }
+        Log.i(TAG, "desktop size in the " + name(t.where()) + ": " + dpi + " dpi");
+        tv = new Sink(t.surface(), t.width(), t.height(), dpi, t.where());
         if (state == State.ON && link != null) push(link, tv);
     }
 

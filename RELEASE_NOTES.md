@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.05.02
+
+- Android Auto: the desktop size setting now matters in the car. Each size sets how tall the desktop is on the car's screen (Tiny 540 dp, Small 470, Normal 410, Large 360), so Normal is a third bigger than before and Large half again; v1.05.01 came out the same, about Tiny, at every size.
+- Android Auto: changing the desktop size on the phone resizes DeX on the car's screen at once, as on the TV.
+- Taps in the car reach DeX within a few tens of milliseconds; an icon on the desktop opens on the second tap (the first selects it), which felt like a slow tap. The steps now say so.
+
 ## v1.05.01
 
 - New: **DeX in Android Auto**. F-Dex shows up in the car's app list; open it there and the car's screen shows the DeX desktop, at the car screen's own size and density (the desktop size setting applies there too).

@@ -101,7 +101,7 @@
     <string name="hero_pc_dropped_text">Connection lost. Waiting for the computer to come back…</string>
     <string name="hero_status_car">In the car</string>
     <string name="hero_car_title">DeX is in the car</string>
-    <string name="hero_car_text">Android Auto shows DeX on the car\'s screen. Tap there to click, double-tap to open. Swipe to scroll; if it does not, tap the arrows button first.</string>
+    <string name="hero_car_text">Android Auto shows DeX on the car\'s screen. Tap there to click; a desktop icon opens on a second tap. Swipe to scroll; if it does not, tap the arrows button first.</string>
     <string name="the_tv">the TV</string>
     <string name="button_on_this_screen">On this screen</string>
     <string name="button_on_tv">On the TV</string>
@@ -163,7 +163,7 @@
     <string name="help_pc_title">DeX on a computer</string>
     <string name="help_pc_text">Shows DeX in a computer\'s browser, controlled with its mouse and keyboard. Nothing to install on the computer.\n1. Have the computer on the same Wi-Fi as the phone, or on the phone\'s hotspot.\n2. Tap On a computer. The card shows an address and a PIN.\n3. Open the address in Chrome or Edge. The first time, the browser warns about the phone\'s certificate: choose Advanced, then Proceed.\n4. Type the PIN, then tap Allow on the phone.\nThe PIN is new every time. Only one computer at a time, and only one you allowed. Stop on the phone ends it.</string>
     <string name="help_car_title">DeX in Android Auto</string>
-    <string name="help_car_text">Shows DeX on the car\'s screen, for trying it out while parked.\n1. Android Auto shows only apps from the Play Store, unless you turn on Unknown sources in its developer settings (tap its version 10 times to get them).\n2. Open F-Dex on the car\'s screen. DeX moves there.\n3. Tap to click, double-tap to open. Swipe to scroll; if it does not, tap the arrows button first.\n4. A text field brings up the phone\'s keyboard. Stop on the car\'s screen, or on the phone, ends DeX.</string>
+    <string name="help_car_text">Shows DeX on the car\'s screen, for trying it out while parked.\n1. Android Auto shows only apps from the Play Store, unless you turn on Unknown sources in its developer settings (tap its version 10 times to get them).\n2. Open F-Dex on the car\'s screen. DeX moves there.\n3. Tap to click; a desktop icon opens on a second tap (the first selects it), a taskbar icon on one. Swipe to scroll; if it does not, tap the arrows button first. The desktop size setting sets how big DeX looks there.\n4. A text field brings up the phone\'s keyboard. Stop on the car\'s screen, or on the phone, ends DeX.</string>
     <string name="help_touchpad_title">The touchpad</string>
     <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
     <string name="help_trouble_title">If something goes wrong</string>

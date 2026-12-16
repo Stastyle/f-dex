@@ -47,13 +47,10 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CarGestures gestures = new CarGestures();
 
-    /** The car's surface, its size and density; null while there is none. */
+    /** The car's surface and its size; null while there is none. */
     private Surface surface;
     private int width;
     private int height;
-    private int carDpi;
-    /** DeX's density on it. */
-    private int dpi;
     /** DeX was sent to the car from here and has not left. */
     private boolean ours;
     /** Stop was tapped, or DeX left the car: it waits for "Show DeX here". */
@@ -170,8 +167,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         surface = s;
         width = c.getWidth();
         height = c.getHeight();
-        carDpi = c.getDpi();
-        Log.i(TAG, "car: screen " + width + "x" + height + " at " + carDpi + " dpi, car API "
+        Log.i(TAG, "car: screen " + width + "x" + height + " at " + c.getDpi() + " dpi, car API "
                 + getCarContext().getCarAppApiLevel());
         if (!paused) show();
         // The display holds its own reference to the old one, if it still draws there.
@@ -181,11 +177,16 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     /** DeX onto the car's screen, at its size. */
     private void show() {
         if (surface == null || width <= 0 || height <= 0) return;
-        dpi = Density.carDpi(carDpi, height, Density.level(getCarContext()));
+        int dpi = dpi();
         ours = true;
         dex.showInCar(surface, width, height, dpi).whenComplete((id, e) -> main.post(this::invalidate));
         Log.i(TAG, "car: DeX at " + width + "x" + height + " " + dpi + " dpi");
         invalidate();
+    }
+
+    /** DeX's density on the car's screen, at the desktop size setting as it is now. */
+    private int dpi() {
+        return Density.carDpi(width, height, Density.level(getCarContext()));
     }
 
     @Override
@@ -219,7 +220,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     @Override
     public void onScroll(float distanceX, float distanceY) {
         if (!live()) return;
-        float[] notches = CarGestures.wheel(distanceX, distanceY, dpi);
+        float[] notches = CarGestures.wheel(distanceX, distanceY, dpi());
         float x = lastX >= 0 ? lastX : width / 2f;
         float y = lastY >= 0 ? lastY : height / 2f;
         long now = SystemClock.uptimeMillis();
