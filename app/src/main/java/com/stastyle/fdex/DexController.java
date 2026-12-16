@@ -350,6 +350,22 @@ final class DexController {
         }
     }
 
+    /**
+     * The windows of apps on the desktop, the front one first: left, top, right, bottom and 1 if
+     * focused (else 0) for each; null if DeX is not on or the service cannot tell. Asks the
+     * service and waits for it, a few milliseconds.
+     */
+    int[] appWindows() {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return null;
+        try {
+            return l.appWindows();
+        } catch (Exception e) {
+            Log.w(TAG, "appWindows failed: " + e);
+            return null;
+        }
+    }
+
     void mouseReport(int buttons, int dx, int dy, int wheel, int pan) {
         IFdexDisplay l = link;
         if (state != State.ON || l == null) return;

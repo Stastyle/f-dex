@@ -2,6 +2,13 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.05.03
+
+- Android Auto: a swipe scrolls the window in front (or the window you last tapped in), wherever the last tap was; it used to go to the spot last tapped, so after a tap on the taskbar or the desktop it scrolled nothing.
+- Android Auto: a quick swipe keeps scrolling a moment and slows down, as on the phone.
+- Android Auto: **Stop** is a small power icon in the corner instead of a button over the desktop.
+- The car's events (taps, swipes, flings, the screen's size) are also written to `car.log` in the app's files on the phone (Android/data/com.stastyle.fdex/files), to find out what went wrong after a drive.
+
 ## v1.05.02
 
 - Android Auto: the desktop size setting now matters in the car. Each size sets how tall the desktop is on the car's screen (Tiny 540 dp, Small 470, Normal 410, Large 360), so Normal is a third bigger than before and Large half again; v1.05.01 came out the same, about Tiny, at every size.

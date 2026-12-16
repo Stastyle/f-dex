@@ -4,7 +4,6 @@ import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -26,11 +25,14 @@ import androidx.core.graphics.drawable.IconCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import java.util.Arrays;
+
 /**
  * DeX on the car's screen in Android Auto. F-Dex is a navigation app there, the only kind that
  * draws its own picture: the DeX display draws into the map's surface, and the taps and swipes
  * Android Auto hands the map go into DeX (see {@link CarGestures}). Over it the car shows only
- * Stop, and the Pan button Android Auto wants before it hands over swipes.
+ * a small Stop icon, and the Pan button Android Auto wants before it hands over swipes. What
+ * happens goes to car.log too (see {@link CarLog}).
  *
  * <p>DeX goes to the car when F-Dex opens there, and stays there, unseen, while another app is on
  * the car's screen. It leaves when Android Auto ends, Stop is tapped, or the TV or a computer
@@ -41,9 +43,13 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     /** How long a finger stays down for a tap, and between the two taps of a double tap. */
     private static final long TAP_MS = 40;
     private static final long TAP_GAP_MS = 80;
-    private static final String TAG = FdexDisplayService.TAG;
+    /** A swipe's moves come this close; after a longer pause a move starts a new swipe. */
+    private static final long SWIPE_GAP_MS = 300;
+    /** How often a glide turns the wheel. */
+    private static final long GLIDE_STEP_MS = 16;
 
     private final DexController dex;
+    private final CarLog log;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CarGestures gestures = new CarGestures();
 
@@ -55,13 +61,27 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     private boolean ours;
     /** Stop was tapped, or DeX left the car: it waits for "Show DeX here". */
     private boolean paused;
-    /** The last spot tapped, where the wheel scrolls. */
+    /** The last spot tapped; negative if none. */
     private float lastX = -1;
     private float lastY = -1;
+    /** Where the wheel scrolls for this swipe (see CarGestures.scrollSpot), when it last moved, how often and how far. */
+    private float[] spot;
+    private long swipeAt;
+    private int moves;
+    private float swipedX;
+    private float swipedY;
+    /** A fling's glide while it goes on: its speed, its start (uptime ms), how far it has gone, its end. */
+    private float glideX;
+    private float glideY;
+    private long glideStart;
+    private long glideDone;
+    private long glideMs;
+    private final Runnable glide = this::glideOn;
 
     CarScreen(@NonNull CarContext car) {
         super(car);
         dex = DexController.get(car);
+        log = new CarLog(car);
         dex.addListener(this);
         car.getCarService(AppManager.class).setSurfaceCallback(this);
         getLifecycle().addObserver(new DefaultLifecycleObserver() {
@@ -74,7 +94,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
 
     /** Android Auto ended, or F-Dex was closed there: DeX leaves the car. */
     private void ended() {
-        Log.i(TAG, "car: session ends");
+        log.i("session ends");
         main.removeCallbacksAndMessages(null);
         dex.removeListener(this);
         if (ours) dex.leaveCar();
@@ -90,10 +110,18 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     public Template onGetTemplate() {
         CarContext car = getCarContext();
         boolean here = ours && dex.state() == DexController.State.ON;
-        Action button = new Action.Builder()
-                .setTitle(car.getString(ours ? R.string.car_stop : R.string.car_show))
-                .setOnClickListener(ours ? this::stop : this::showHere)
-                .build();
+        // While DeX shows, Stop is only a small round icon, so it covers as little of it as can be.
+        Action button = ours
+                ? new Action.Builder()
+                        .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_power))
+                                .setTint(CarColor.DEFAULT)
+                                .build())
+                        .setOnClickListener(this::stop)
+                        .build()
+                : new Action.Builder()
+                        .setTitle(car.getString(R.string.car_show))
+                        .setOnClickListener(this::showHere)
+                        .build();
         Action pan = new Action.Builder(Action.PAN)
                 .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_pan))
                         .setTint(CarColor.DEFAULT)
@@ -134,7 +162,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     }
 
     private void stop() {
-        Log.i(TAG, "car: Stop");
+        log.i("Stop");
         paused = true;
         ours = false;
         dex.stop();
@@ -150,7 +178,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     public void onDexStateChanged(DexController.State state) {
         if (ours && !dex.inCar()) {
             // DeX stopped, or the TV or a computer took it.
-            Log.i(TAG, "car: DeX left the car (" + dex.where() + ", " + state + ")");
+            log.i("DeX left the car (" + dex.where() + ", " + state + ")");
             ours = false;
             paused = true;
         }
@@ -167,7 +195,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         surface = s;
         width = c.getWidth();
         height = c.getHeight();
-        Log.i(TAG, "car: screen " + width + "x" + height + " at " + c.getDpi() + " dpi, car API "
+        log.i("screen " + width + "x" + height + " at " + c.getDpi() + " dpi, car API "
                 + getCarContext().getCarAppApiLevel());
         if (!paused) show();
         // The display holds its own reference to the old one, if it still draws there.
@@ -180,7 +208,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         int dpi = dpi();
         ours = true;
         dex.showInCar(surface, width, height, dpi).whenComplete((id, e) -> main.post(this::invalidate));
-        Log.i(TAG, "car: DeX at " + width + "x" + height + " " + dpi + " dpi");
+        log.i("DeX at " + width + "x" + height + " " + dpi + " dpi");
         invalidate();
     }
 
@@ -194,14 +222,19 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         Surface s = surface;
         surface = null;
         if (s == null) return;
-        Log.i(TAG, "car: screen gone");
+        log.i("screen gone");
         if (ours) dex.parkInCar(s);
         s.release();
     }
 
     @Override
     public void onVisibleAreaChanged(@NonNull Rect visibleArea) {
-        Log.i(TAG, "car: visible " + visibleArea.toShortString());
+        log.i("visible " + visibleArea.toShortString());
+    }
+
+    @Override
+    public void onStableAreaChanged(@NonNull Rect stableArea) {
+        log.i("stable " + stableArea.toShortString());
     }
 
     // ---- touches ----
@@ -214,22 +247,86 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     @Override
     public void onClick(float x, float y) {
         if (!live()) return;
+        stopGlide();
+        endSwipe();
         taps(x, y, 1);
     }
 
+    /**
+     * A swipe moves the content under the finger as the mouse wheel would: over the window the
+     * user works in, which CarGestures.scrollSpot finds when the swipe starts.
+     */
     @Override
     public void onScroll(float distanceX, float distanceY) {
         if (!live()) return;
-        float[] notches = CarGestures.wheel(distanceX, distanceY, dpi());
-        float x = lastX >= 0 ? lastX : width / 2f;
-        float y = lastY >= 0 ? lastY : height / 2f;
+        stopGlide();
+        long now = SystemClock.uptimeMillis();
+        if (spot == null || now - swipeAt > SWIPE_GAP_MS) {
+            endSwipe();
+            int[] windows = dex.appWindows();
+            spot = CarGestures.scrollSpot(lastX, lastY, windows, width, height, dpi());
+            log.i("swipe at " + Math.round(spot[0]) + "," + Math.round(spot[1]) + " (tapped "
+                    + Math.round(lastX) + "," + Math.round(lastY) + ", windows " + Arrays.toString(windows) + ")");
+        }
+        swipeAt = now;
+        moves++;
+        swipedX += distanceX;
+        swipedY += distanceY;
+        wheel(distanceX, distanceY);
+    }
+
+    /** The finger left the screen moving: the content glides on, slowing down, as a list's does. */
+    @Override
+    public void onFling(float velocityX, float velocityY) {
+        if (!live() || spot == null) {
+            log.i("fling " + Math.round(velocityX) + "," + Math.round(velocityY) + " without a swipe");
+            return;
+        }
+        stopGlide();
+        glideX = CarGestures.glideSpeed(velocityX, swipedX);
+        glideY = CarGestures.glideSpeed(velocityY, swipedY);
+        int dpi = dpi();
+        glideMs = Math.min(2000, Math.max(CarGestures.glideMs(glideX, dpi), CarGestures.glideMs(glideY, dpi)));
+        log.i("fling " + Math.round(velocityX) + "," + Math.round(velocityY) + ": glides "
+                + Math.round(glideX) + "," + Math.round(glideY) + " px/s for " + glideMs + " ms");
+        endSwipe();
+        if (glideMs <= 0) return;
+        glideStart = SystemClock.uptimeMillis();
+        glideDone = 0;
+        main.postDelayed(glide, GLIDE_STEP_MS);
+    }
+
+    private void glideOn() {
+        if (!live() || spot == null) return;
+        long t = Math.min(glideMs, SystemClock.uptimeMillis() - glideStart);
+        wheel(CarGestures.glide(glideX, glideDone, t), CarGestures.glide(glideY, glideDone, t));
+        glideDone = t;
+        if (t < glideMs) main.postDelayed(glide, GLIDE_STEP_MS);
+    }
+
+    private void stopGlide() {
+        main.removeCallbacks(glide);
+    }
+
+    /** Logs the swipe that ended, if any. */
+    private void endSwipe() {
+        if (moves == 0) return;
+        log.i("swiped " + moves + " moves, " + Math.round(swipedX) + "," + Math.round(swipedY) + " px");
+        moves = 0;
+        swipedX = 0;
+        swipedY = 0;
+    }
+
+    /** The mouse wheel at the swipe's spot, turned to move the content {@code dx}, {@code dy} pixels (as onScroll's). */
+    private void wheel(float dx, float dy) {
+        float[] notches = CarGestures.wheel(dx, dy, dpi());
         long now = SystemClock.uptimeMillis();
         MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
         props.id = 0;
         props.toolType = MotionEvent.TOOL_TYPE_MOUSE;
         MotionEvent.PointerCoords coords = new MotionEvent.PointerCoords();
-        coords.x = x;
-        coords.y = y;
+        coords.x = spot[0];
+        coords.y = spot[1];
         coords.setAxisValue(MotionEvent.AXIS_HSCROLL, notches[0]);
         coords.setAxisValue(MotionEvent.AXIS_VSCROLL, notches[1]);
         MotionEvent ev = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1,
@@ -240,14 +337,11 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     }
 
     @Override
-    public void onFling(float velocityX, float velocityY) {
-        Log.i(TAG, "car: fling " + Math.round(velocityX) + "," + Math.round(velocityY));
-    }
-
-    @Override
     public void onScale(float focusX, float focusY, float scaleFactor) {
         if (!live()) return;
-        Log.i(TAG, "car: scale " + Math.round(focusX) + "," + Math.round(focusY) + " x" + scaleFactor);
+        stopGlide();
+        endSwipe();
+        log.i("scale " + Math.round(focusX) + "," + Math.round(focusY) + " x" + scaleFactor);
         if (!gestures.scale(SystemClock.uptimeMillis(), focusX, focusY, scaleFactor)) return;
         main.postDelayed(() -> {
             if (live() && gestures.settled(SystemClock.uptimeMillis())) taps(focusX, focusY, 2);
@@ -260,7 +354,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         float py = CarGestures.clamp(y, height);
         lastX = px;
         lastY = py;
-        Log.i(TAG, "car: tap " + Math.round(px) + "," + Math.round(py) + (count > 1 ? " x" + count : ""));
+        log.i("tap " + Math.round(px) + "," + Math.round(py) + (count > 1 ? " x" + count : ""));
         long start = SystemClock.uptimeMillis();
         for (int i = 0; i < count; i++) {
             long down = start + i * (TAP_MS + TAP_GAP_MS);

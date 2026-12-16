@@ -82,4 +82,10 @@ interface IFdexDisplay {
      * button (MotionEvent.BUTTON_*), which a MotionEvent made outside Android cannot carry.
      */
     oneway void injectButton(in MotionEvent event, int actionButton) = 18;
+
+    /**
+     * The windows of apps showing on the display, the front one first, each as five numbers:
+     * left, top, right, bottom, and 1 if it has the focus (else 0); null if unknown.
+     */
+    int[] appWindows() = 19;
 }

@@ -1,6 +1,7 @@
 package com.stastyle.fdex;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.os.Handler;
@@ -20,8 +21,10 @@ import android.view.Surface;
 
 import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -235,6 +238,54 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             lastError = "inject: " + root(t);
             Log.w(TAG, lastError);
         }
+    }
+
+    @Override
+    public int[] appWindows() {
+        int id = displayId;
+        if (id < 0) return null;
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            List<?> tasks = (List<?>) atm.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class)
+                    .invoke(atm, id);
+            int[] out = new int[tasks.size() * 5];
+            int n = 0;
+            for (Object t : tasks) {
+                // Apps' own tasks (ACTIVITY_TYPE_STANDARD), not DeX's desktop, recents and the like.
+                Object config = field(t, "configuration");
+                Object windows = config.getClass().getField("windowConfiguration").get(config);
+                if ((int) windows.getClass().getMethod("getActivityType").invoke(windows) != 1) continue;
+                if (!(boolean) field(t, "visible")) continue;
+                // A window's root task spans the display; the task inside it has the window's bounds.
+                Rect[] inner = (Rect[]) field(t, "childTaskBounds");
+                Rect r = inner != null && inner.length > 0 && !inner[0].isEmpty() ? inner[0] : (Rect) field(t, "bounds");
+                if (r == null || r.isEmpty()) continue;
+                out[n++] = r.left;
+                out[n++] = r.top;
+                out[n++] = r.right;
+                out[n++] = r.bottom;
+                out[n++] = (boolean) field(t, "isFocused") ? 1 : 0;
+            }
+            return Arrays.copyOf(out, n);
+        } catch (Throwable t) {
+            lastError = "windows: " + root(t);
+            Log.w(TAG, lastError);
+            return null;
+        }
+    }
+
+    /** A field of {@code o}, declared in its class or one it extends, hidden or not. */
+    private static Object field(Object o, String name) throws ReflectiveOperationException {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException ignored) {
+                // look further up
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     @Override
