@@ -2,6 +2,15 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.08.01
+
+- New: **updates from inside the app**. F-Dex looks on GitHub for a newer version when it opens (at most twice a day). When there is one, a card at the top says so: **Update** downloads it and hands it to Android, which asks before installing it; **What's new** opens the release page; **Later** hides the card until the next version.
+- Settings has an **Updates** row: when F-Dex last looked, and **Check** to look now (or **Update** when a newer version is out).
+- The first time, Android asks to allow F-Dex to install apps; allow it and come back, and the update goes on by itself.
+- F-Dex checks the download before it installs it: the same SHA-256 that GitHub lists, the F-Dex package, a newer version, and the same signing key as the copy on the phone. A copy installed from elsewhere (signed with another key) says so, instead of failing in Android's installer.
+- Android Auto keeps showing F-Dex after an update. Android Auto lists only apps that Android records as installed by Play, so F-Dex hands the update to Android's own installer screen with Play as the source (not a session of its own, and not Shizuku).
+- New in Settings: **Android Auto**, only while Android Auto can't list F-Dex (after an install from GitHub or a store app). **Install again** reinstalls the same version, marked as from Play; Android asks first.
+
 ## v1.07.01
 
 - New: **DeX in Android Auto**. F-Dex shows up in the car's app list; open it there and the car's screen shows the DeX desktop, at the car screen's own size and density. Android Auto shows apps not from Google Play only with its developer setting "Unknown sources"; "How it works" has the steps.

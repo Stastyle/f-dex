@@ -14,11 +14,15 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.format.DateUtils;
+import android.text.format.Formatter;
 import android.text.style.ImageSpan;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ProgressBar;
 import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -30,15 +34,16 @@ import rikka.shizuku.Shizuku;
 
 /**
  * The main screen: a card with where DeX is and what to do next, the one-time Shizuku setup
- * while it is needed, and the settings.
+ * while it is needed, a newer version when there is one, and the settings.
  */
 public final class MainActivity extends Activity
-        implements DexController.Listener, CastController.Listener, PcController.Listener {
+        implements DexController.Listener, CastController.Listener, PcController.Listener, Updater.Listener {
 
     private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
     private static final String SHIZUKU_STORE = "https://play.google.com/store/apps/details?id=" + SHIZUKU_PACKAGE;
     private static final int REQ_SHIZUKU = 8;
     private static final int REQ_AUDIO = 9;
+    private static final int REQ_INSTALL = 10;
     /** The desktop size segments, left to right (see {@link Hero#SEGMENT_LEVELS}). */
     private static final int[] SEGMENT_IDS = {
             R.id.density_tiny, R.id.density_small, R.id.density_normal, R.id.density_large};
@@ -49,6 +54,7 @@ public final class MainActivity extends Activity
     private DexController dex;
     private CastController cast;
     private PcController pc;
+    private Updater updater;
     private View setup;
     private View heroDot;
     private TextView heroStatus;
@@ -65,6 +71,20 @@ public final class MainActivity extends Activity
     private TextView separateText;
     private TextView chipDex;
     private TextView chipCast;
+    private View updateCard;
+    private TextView updateTitle;
+    private TextView updateText;
+    private ProgressBar updateProgress;
+    private TextView updateError;
+    private Button updateNow;
+    private Button updateWhatsNew;
+    private Button updateLater;
+    private TextView updatesText;
+    private Button updatesAction;
+    private View carSource;
+    private Button carSourceAction;
+    /** Sent to allow installing apps: what to install on coming back, if it was allowed. */
+    private Runnable installWhenAllowed;
 
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> {
         runOnUiThread(this::refresh);
@@ -90,6 +110,14 @@ public final class MainActivity extends Activity
         if (reason.startsWith(CastController.DEX_ENDED)) return c.getString(R.string.error_cast_dex_ended);
         if (reason.equals(PcController.SERVER_FAILED)) return c.getString(R.string.error_pc_server);
         if (reason.equals(PcController.IDLE)) return c.getString(R.string.error_pc_idle);
+        if (reason.equals(Updater.CHECK_FAILED)) return c.getString(R.string.error_update_check);
+        if (reason.equals(Updater.DOWNLOAD_FAILED)) return c.getString(R.string.error_update_download);
+        if (reason.equals(Updater.BAD_FILE)) return c.getString(R.string.error_update_file);
+        if (reason.equals(Updater.OTHER_SIGNER)) return c.getString(R.string.error_update_signer);
+        if (reason.startsWith(Updater.INSTALL_FAILED)) {
+            return c.getString(R.string.error_update_install,
+                    reason.substring(Math.min(reason.length(), Updater.INSTALL_FAILED.length() + 2)));
+        }
         return reason;
     }
 
@@ -100,6 +128,7 @@ public final class MainActivity extends Activity
         dex = DexController.get(this);
         cast = CastController.get(this);
         pc = PcController.get(this);
+        updater = Updater.get(this);
         setup = findViewById(R.id.setup);
         heroDot = findViewById(R.id.hero_dot);
         heroStatus = findViewById(R.id.hero_status);
@@ -116,8 +145,21 @@ public final class MainActivity extends Activity
         separateText = findViewById(R.id.separate_text);
         chipDex = findViewById(R.id.chip_dex);
         chipCast = findViewById(R.id.chip_cast);
+        updateCard = findViewById(R.id.update_card);
+        updateTitle = findViewById(R.id.update_title);
+        updateText = findViewById(R.id.update_text);
+        updateProgress = findViewById(R.id.update_progress);
+        updateError = findViewById(R.id.update_error);
+        updateNow = findViewById(R.id.update_now);
+        updateWhatsNew = findViewById(R.id.update_whats_new);
+        updateLater = findViewById(R.id.update_later);
+        updatesText = findViewById(R.id.updates_text);
+        updatesAction = findViewById(R.id.updates_action);
+        carSource = findViewById(R.id.car_source);
+        carSourceAction = findViewById(R.id.car_source_action);
 
         setUpSteps();
+        setUpUpdates();
 
         SharedPreferences castPrefs = CastController.prefs(this);
         Switch sound = findViewById(R.id.sound);
@@ -172,8 +214,16 @@ public final class MainActivity extends Activity
         dex.addListener(this);
         cast.addListener(this);
         pc.addListener(this);
+        updater.addListener(this);
         Tiles.prefs(this).registerOnSharedPreferenceChangeListener(tilesChanged);
+        if (installWhenAllowed != null) {
+            Runnable install = installWhenAllowed;
+            installWhenAllowed = null;
+            if (getPackageManager().canRequestPackageInstalls()) install.run();
+        }
+        updater.checkIfDue();
         refresh();
+        showInstallConfirm();
         syncTiles();
     }
 
@@ -188,6 +238,7 @@ public final class MainActivity extends Activity
         dex.removeListener(this);
         cast.removeListener(this);
         pc.removeListener(this);
+        updater.removeListener(this);
         Tiles.prefs(this).unregisterOnSharedPreferenceChangeListener(tilesChanged);
         super.onStop();
     }
@@ -215,6 +266,12 @@ public final class MainActivity extends Activity
         refresh();
     }
 
+    @Override
+    public void onUpdateChanged() {
+        refreshUpdate();
+        showInstallConfirm();
+    }
+
     private void refresh() {
         boolean running = ShizukuLink.binderReady();
         boolean granted = ShizukuLink.granted();
@@ -223,6 +280,7 @@ public final class MainActivity extends Activity
         separate.setEnabled(granted);
         separateText.setText(granted ? R.string.separate_text : R.string.separate_text_setup);
         refreshChips();
+        refreshUpdate();
     }
 
     // ---- The top card ----
@@ -483,6 +541,119 @@ public final class MainActivity extends Activity
         } catch (Throwable t) {
             Toast.makeText(this, t.toString(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ---- Updates ----
+
+    private void setUpUpdates() {
+        updateNow.setOnClickListener(v -> update());
+        updateLater.setOnClickListener(v -> updater.later());
+        updateWhatsNew.setOnClickListener(v -> {
+            Updater.Release r = updater.available();
+            if (r == null) return;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.page)));
+            } catch (ActivityNotFoundException ignored) {
+            }
+        });
+        updatesAction.setOnClickListener(v -> {
+            if (updater.available() != null) update();
+            else updater.check(true);
+        });
+        findViewById(R.id.updates_row).setOnClickListener(v -> {
+            if (updatesAction.getVisibility() == View.VISIBLE) updatesAction.performClick();
+        });
+        carSourceAction.setOnClickListener(v -> whenAllowed(updater::reinstallFromPlay));
+    }
+
+    private void refreshUpdate() {
+        Updater.Release r = updater.available();
+        Updater.State state = updater.state();
+        boolean busy = state == Updater.State.DOWNLOADING || state == Updater.State.INSTALLING;
+        String error = updater.lastError() == null ? null : describe(this, updater.lastError());
+        String progress = state == Updater.State.DOWNLOADING
+                ? getString(R.string.update_downloading, updater.progress())
+                : state == Updater.State.INSTALLING ? getString(R.string.update_installing) : null;
+
+        // The card: until the update is installed or put off, and while it is on its way.
+        boolean card = r != null && (busy || error != null || updater.offered());
+        updateCard.setVisibility(card ? View.VISIBLE : View.GONE);
+        if (card) {
+            updateTitle.setText(getString(R.string.update_title, r.name));
+            updateText.setText(progress != null ? progress
+                    : getString(R.string.update_text, Formatter.formatShortFileSize(this, r.size)));
+            updateProgress.setVisibility(state == Updater.State.DOWNLOADING ? View.VISIBLE : View.GONE);
+            updateProgress.setProgress(updater.progress());
+            updateError.setVisibility(error == null ? View.GONE : View.VISIBLE);
+            updateError.setText(error);
+            updateNow.setEnabled(state == Updater.State.IDLE || state == Updater.State.INSTALLING);
+            updateWhatsNew.setVisibility(r.page.isEmpty() ? View.GONE : View.VISIBLE);
+            updateLater.setVisibility(busy ? View.GONE : View.VISIBLE);
+        }
+
+        // The settings row.
+        String text;
+        boolean failed = false;
+        if (state == Updater.State.CHECKING) {
+            text = getString(R.string.updates_checking);
+        } else if (progress != null) {
+            text = progress;
+        } else if (error != null && !card) {
+            text = error;
+            failed = true;
+        } else if (r != null) {
+            text = getString(R.string.updates_available, r.name);
+        } else if (updater.checkedAt() == 0) {
+            text = getString(R.string.updates_never);
+        } else {
+            text = getString(R.string.updates_current, DateUtils.getRelativeTimeSpanString(
+                    updater.checkedAt(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS));
+        }
+        updatesText.setText(text);
+        updatesText.setTextColor(getColor(failed ? R.color.error : R.color.text_secondary));
+        updatesAction.setVisibility(state == Updater.State.IDLE ? View.VISIBLE : View.GONE);
+        updatesAction.setText(r != null ? R.string.update_now : R.string.updates_check);
+
+        // Android Auto lists F-Dex only when Android records Play as its installer.
+        carSource.setVisibility(updater.fromPlay() ? View.GONE : View.VISIBLE);
+        carSourceAction.setEnabled(state == Updater.State.IDLE || state == Updater.State.INSTALLING);
+    }
+
+    /** Downloads the update and installs it, once Android lets F-Dex install apps. */
+    private void update() {
+        whenAllowed(updater::install);
+    }
+
+    /** Runs {@code install} now if Android lets F-Dex install apps; else once the user allows it. */
+    private void whenAllowed(Runnable install) {
+        if (getPackageManager().canRequestPackageInstalls()) {
+            install.run();
+            return;
+        }
+        installWhenAllowed = install;
+        Toast.makeText(this, R.string.update_allow, Toast.LENGTH_LONG).show();
+        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getPackageName())));
+    }
+
+    /** Android's "Update this app?" screen, when its installer waits for the user. */
+    private void showInstallConfirm() {
+        Intent confirm = updater.takeConfirm();
+        if (confirm == null) return;
+        try {
+            startActivityForResult(confirm, REQ_INSTALL);
+        } catch (ActivityNotFoundException e) {
+            updater.installFailed(e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_INSTALL) {
+            updater.installResult(resultCode, data);
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     // ---- Quick-settings buttons ----

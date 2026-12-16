@@ -15,6 +15,8 @@
     <!-- DeX in Android Auto: a navigation app, the only kind that draws its own picture on the car's screen. -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <!-- Updates from GitHub, through Android's installer, which asks the user first. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
         Shizuku's app: whether it is installed and how to open it. Since Android 11 an app sees
@@ -169,6 +171,13 @@
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
             android:value="2" />
+
+        <!-- A downloaded update, lent to Android's installer (Updater grants it the one file). -->
+        <provider
+            android:name=".UpdateFiles"
+            android:authorities="${applicationId}.update"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- Receives the Shizuku binder (Shizuku pushes it here when this process starts). -->
         <provider
