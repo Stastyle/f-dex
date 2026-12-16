@@ -4,14 +4,19 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.graphics.Point;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputType;
+import android.util.Log;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
@@ -29,6 +34,10 @@ import android.widget.Toast;
  * clicks, a two-finger tap right-clicks, two fingers scroll, and touch-and-hold starts a drag.
  * The phone's keyboard types into DeX as key presses, which covers what a US keyboard can type
  * (not Hebrew: DeX's own keyboard on the TV does that). Closes when DeX leaves the TV.
+ *
+ * <p>While it is in front, the service reads the touchscreen for it (see TouchScreen): once the
+ * virtual mouse moves, Android's accessibility input filter takes the finger's touch away from
+ * this window, so the pad's own touch events would end after the first move.
  */
 public final class TouchpadActivity extends Activity implements DexController.Listener {
 
@@ -36,10 +45,18 @@ public final class TouchpadActivity extends Activity implements DexController.Li
         return new Intent(c, TouchpadActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
+    private static final String TAG = FdexDisplayService.TAG;
+
     private DexController dex;
     private Pad pad;
     private boolean keyboardShown;
     private boolean untypableToldOnce;
+    private final IFdexTouch.Stub touch = new IFdexTouch.Stub() {
+        @Override
+        public void fingers(float[] xy) {
+            runOnUiThread(() -> pad.screenFingers(xy));
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,6 +136,30 @@ public final class TouchpadActivity extends Activity implements DexController.Li
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        pad.listening = true;
+        dex.touchOn(touch);
+    }
+
+    @Override
+    protected void onPause() {
+        pad.listening = false;
+        dex.touchOff();
+        pad.cancel();
+        pad.fromScreen = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        // Off the touchpad: no button left held, and no arrow of its own left standing on the TV.
+        TvPointer p = dex.pointer();
+        if (p != null) p.hide();
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         if (dex != null) dex.removeListener(this);
         super.onDestroy();
@@ -134,11 +175,20 @@ public final class TouchpadActivity extends Activity implements DexController.Li
         private final float slop;
         private float downX, downY, lastX, lastY;
         private long downTime;
-        private int fingers;
-        private boolean moved, dragging, regrip;
+        /** The fingers down now, and the most down at once in this touch. */
+        private int count, fingers;
+        private boolean moved, dragging;
+        /** The touchscreen the service reads drives the pad, not the pad's own touch events. */
+        boolean fromScreen;
+        /** The activity is in front, so a touch on the pad is the pad's. */
+        boolean listening;
+        /** The touch read from the touchscreen: 1 started on the pad, -1 elsewhere, 0 none. */
+        private int screenTouch;
+        private final int[] onScreen = new int[2];
+        private final Point screenSize = new Point();
         private final Runnable hold = () -> {
             TvPointer p = dex.pointer();
-            if (p == null || moved || fingers != 1) return;
+            if (p == null || moved || count != 1 || fingers != 1) return;
             dragging = true;
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             p.press(MotionEvent.BUTTON_PRIMARY);
@@ -153,67 +203,144 @@ public final class TouchpadActivity extends Activity implements DexController.Li
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            TvPointer p = dex.pointer();
-            if (p == null) return true;
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = lastX = ev.getX();
-                    downY = lastY = ev.getY();
-                    downTime = ev.getEventTime();
-                    fingers = 1;
-                    moved = dragging = regrip = false;
-                    postDelayed(hold, HOLD_MS);
-                    break;
-                case MotionEvent.ACTION_POINTER_DOWN:
-                case MotionEvent.ACTION_POINTER_UP:
-                    fingers = Math.max(fingers, ev.getPointerCount());
-                    removeCallbacks(hold);
-                    regrip = true;  // the fingers' centre jumps; measure from the next move
-                    break;
-                case MotionEvent.ACTION_MOVE: {
-                    float x = 0, y = 0;
-                    int n = ev.getPointerCount();
-                    for (int i = 0; i < n; i++) {
-                        x += ev.getX(i);
-                        y += ev.getY(i);
-                    }
-                    x /= n;
-                    y /= n;
-                    float dx = x - lastX, dy = y - lastY;
-                    lastX = x;
-                    lastY = y;
-                    if (regrip) {
-                        regrip = false;
-                        break;
-                    }
-                    if (!moved && Math.hypot(ev.getX() - downX, ev.getY() - downY) > slop) {
-                        moved = true;
-                        if (!dragging) removeCallbacks(hold);
-                    }
-                    if (!moved) break;
-                    if (n >= 2) {
-                        p.scroll(-dx / SCROLL_PX, dy / SCROLL_PX);  // content follows the fingers
-                    } else {
-                        // Faster swipes go further, so one swipe crosses the TV.
-                        float gain = Math.min(3f, 1f + (float) Math.hypot(dx, dy) / 15f);
-                        p.moveBy(dx * gain, dy * gain);
-                    }
-                    break;
-                }
-                case MotionEvent.ACTION_UP:
-                    removeCallbacks(hold);
-                    if (dragging) {
-                        p.release();
-                    } else if (!moved && ev.getEventTime() - downTime < TAP_MS) {
-                        p.click(fingers >= 2 ? MotionEvent.BUTTON_SECONDARY : MotionEvent.BUTTON_PRIMARY);
-                    }
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                    removeCallbacks(hold);
-                    if (dragging) p.release();
-                    break;
+            if (fromScreen) return true;
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_CANCEL) cancel();
+            if (action == MotionEvent.ACTION_CANCEL) return true;
+            int lifting = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
+                    ? ev.getActionIndex() : -1;
+            float x = 0, y = 0;
+            int n = 0;
+            for (int i = 0; i < ev.getPointerCount(); i++) {
+                if (i == lifting) continue;
+                x += ev.getX(i);
+                y += ev.getY(i);
+                n++;
             }
+            onFingers(n, n == 0 ? lastX : x / n, n == 0 ? lastY : y / n, ev.getEventTime());
             return true;
+        }
+
+        /**
+         * The fingers on the touchscreen as the service reads it, from the first of them on in
+         * place of the pad's own touch events. A touch is the pad's if it starts on the pad.
+         */
+        void screenFingers(float[] xy) {
+            if (!listening) return;
+            if (!fromScreen) {
+                fromScreen = true;
+                cancel();
+            }
+            int n = xy.length / 2;
+            long now = SystemClock.uptimeMillis();
+            if (n == 0) {
+                if (screenTouch > 0) onFingers(0, lastX, lastY, now);
+                screenTouch = 0;
+                return;
+            }
+            Display d = getDisplay();
+            if (d == null) return;
+            d.getRealSize(screenSize);
+            int rotation = d.getRotation();
+            boolean sideways = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270;
+            int w = sideways ? screenSize.y : screenSize.x;  // in the natural orientation
+            int h = sideways ? screenSize.x : screenSize.y;
+            getLocationOnScreen(onScreen);
+            float x = 0, y = 0;
+            for (int i = 0; i < n; i++) {
+                float nx = xy[2 * i] * w, ny = xy[2 * i + 1] * h;
+                switch (rotation) {
+                    case Surface.ROTATION_90:
+                        x += ny;
+                        y += w - nx;
+                        break;
+                    case Surface.ROTATION_180:
+                        x += w - nx;
+                        y += h - ny;
+                        break;
+                    case Surface.ROTATION_270:
+                        x += h - ny;
+                        y += nx;
+                        break;
+                    default:
+                        x += nx;
+                        y += ny;
+                }
+            }
+            x = x / n - onScreen[0];
+            y = y / n - onScreen[1];
+            if (screenTouch == 0) {
+                screenTouch = x >= 0 && y >= 0 && x < getWidth() && y < getHeight() ? 1 : -1;
+                Log.d(TAG, "touch at " + Math.round(x) + "," + Math.round(y) + " on a pad of "
+                        + getWidth() + "x" + getHeight() + (screenTouch > 0 ? "" : ": not the pad's"));
+            }
+            if (screenTouch > 0) onFingers(n, x, y, now);
+        }
+
+        /**
+         * The fingers on the pad: how many, and their centre in the pad's pixels; 0 once the last
+         * one lifts. One finger moves the pointer, two scroll; a quick touch that stays put clicks.
+         */
+        private void onFingers(int n, float x, float y, long time) {
+            TvPointer p = dex.pointer();
+            if (n == 0) {
+                if (count == 0) return;
+                count = 0;
+                removeCallbacks(hold);
+                if (p == null) return;
+                if (dragging) {
+                    dragging = false;
+                    p.release();
+                } else if (!moved && time - downTime < TAP_MS) {
+                    p.click(fingers >= 2 ? MotionEvent.BUTTON_SECONDARY : MotionEvent.BUTTON_PRIMARY);
+                }
+                return;
+            }
+            if (count == 0) {
+                downX = lastX = x;
+                downY = lastY = y;
+                downTime = time;
+                count = fingers = n;
+                moved = dragging = false;
+                postDelayed(hold, HOLD_MS);
+                return;
+            }
+            if (n != count) {
+                // The fingers' centre jumps as one lands or lifts: go on from where it is now.
+                fingers = Math.max(fingers, n);
+                count = n;
+                removeCallbacks(hold);
+                downX += x - lastX;
+                downY += y - lastY;
+                lastX = x;
+                lastY = y;
+                return;
+            }
+            float dx = x - lastX, dy = y - lastY;
+            lastX = x;
+            lastY = y;
+            if (!moved && Math.hypot(x - downX, y - downY) > slop) {
+                moved = true;
+                if (!dragging) removeCallbacks(hold);
+            }
+            if (!moved || p == null) return;
+            if (n >= 2) {
+                p.scroll(-dx / SCROLL_PX, dy / SCROLL_PX);  // content follows the fingers
+            } else {
+                p.moveBy(dx, dy);
+            }
+        }
+
+        /** Ends the touch with no click, letting go of a drag. */
+        void cancel() {
+            removeCallbacks(hold);
+            count = 0;
+            screenTouch = 0;
+            if (dragging) {
+                dragging = false;
+                TvPointer p = dex.pointer();
+                if (p != null) p.release();
+            }
         }
 
         @Override

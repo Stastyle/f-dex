@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  * The TV picture: a hardware video encoder whose input surface the DeX display draws into at
  * the TV's own 1920 x 1080 (or, without DeX, a mirror of the phone's screen with black bars),
  * handing every encoded frame to the stream's {@link RtpSender}. Tuned for delay over size: no
- * frame reordering, no frames held back in the encoder, and a steady 30 fps even when the
+ * frame reordering, no frames held back in the encoder, and a steady frame rate even when the
  * picture stands still so the last change never waits for the next one.
  */
 final class VideoCapture {
@@ -29,13 +29,13 @@ final class VideoCapture {
     static final String VP8 = "vp8";
     static final int WIDTH = 1920;
     static final int HEIGHT = 1080;
-    static final int FPS = 30;
-    static final int BIT_RATE = 6_000_000;
     private static final String TAG = FdexDisplayService.TAG;
     private static final long KEY_REQUEST_GAP_NS = 300_000_000L;
 
     private final RtpSender sender;
     private final String codecName;
+    private final int fps;
+    private final int bitRate;
     private final Consumer<String> failed;
     private HandlerThread thread;
     private Handler handler;
@@ -47,9 +47,11 @@ final class VideoCapture {
     private volatile long lastKeyRequestNs;
     private volatile boolean stopped;
 
-    VideoCapture(RtpSender sender, String codecName, Consumer<String> failed) {
+    VideoCapture(RtpSender sender, String codecName, int fps, int bitRate, Consumer<String> failed) {
         this.sender = sender;
         this.codecName = codecName;
+        this.fps = fps;
+        this.bitRate = bitRate;
         this.failed = failed;
     }
 
@@ -97,7 +99,8 @@ final class VideoCapture {
         }
         input = codec.createInputSurface();
         codec.start();
-        Log.i(TAG, "video encoder " + WIDTH + "x" + HEIGHT + " " + mime + " via " + codec.getName());
+        Log.i(TAG, "video encoder " + WIDTH + "x" + HEIGHT + " " + fps + " fps " + bitRate / 1000 + " kbps "
+                + mime + " via " + codec.getName());
         return input;
     }
 
@@ -114,16 +117,16 @@ final class VideoCapture {
         return input;
     }
 
-    private static MediaFormat format(String mime, boolean tuned) {
+    private MediaFormat format(String mime, boolean tuned) {
         MediaFormat f = MediaFormat.createVideoFormat(mime, WIDTH, HEIGHT);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE);
-        f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
-        f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, FPS);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
+        f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+        f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps);
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5);
         // A still screen produces no frames; repeating the last one every frame time keeps the
         // stream going and pushes the final frame of a change out of an encoder that holds some.
-        f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000 / FPS);
+        f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000 / fps);
         f.setInteger(MediaFormat.KEY_PRIORITY, 0);  // real time
         if (!tuned) return f;
         // Out after one frame in, not four (the Qualcomm encoder's default).
@@ -132,7 +135,8 @@ final class VideoCapture {
         if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
             // Baseline: no frame reordering, so the TV's decoder shows each frame as it arrives.
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
-            f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+            f.setInteger(MediaFormat.KEY_LEVEL, fps > 30  // 1080p60 needs 4.2
+                    ? MediaCodecInfo.CodecProfileLevel.AVCLevel42 : MediaCodecInfo.CodecProfileLevel.AVCLevel41);
             f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
             f.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
         }

@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -130,6 +131,16 @@ final class DexController {
         }
     }
 
+    /**
+     * The desktop size setting changed: DeX on the TV takes it at once; on the phone it applies
+     * when the activity's surface is attached again.
+     */
+    void densityChanged() {
+        if (tv == null) return;
+        tv = new Sink(tv.surface(), tv.width(), tv.height(), Density.tvDpi(app));
+        if (state == State.ON && link != null) push(link, tv);
+    }
+
     /** The activity's surface is going away: detach before it is destroyed (waits briefly). */
     void detach() {
         screen = NOWHERE;
@@ -166,7 +177,7 @@ final class DexController {
                 push(link, tv);
                 int id = displayId;
                 worker.execute(() -> shown.complete(id));
-                showPointer();
+                newPointer();
                 notifyListeners();
                 break;
             case CONNECTING:
@@ -221,6 +232,64 @@ final class DexController {
             l.injectMotion(ev);
         } catch (Exception e) {
             Log.w(TAG, "injectMotion failed: " + e);
+        }
+    }
+
+    void mouseReport(int buttons, int dx, int dy, int wheel, int pan) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        try {
+            l.mouseReport(buttons, dx, dy, wheel, pan);
+        } catch (Exception e) {
+            Log.w(TAG, "mouseReport failed: " + e);
+        }
+    }
+
+    /**
+     * Has the service read the phone's touchscreen for the touchpad, below Android's input filter
+     * (see TouchScreen), until {@link #touchOff}. Without it the touchpad uses its own touches.
+     */
+    void touchOn(IFdexTouch to) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        worker.execute(() -> {
+            try {
+                if (!l.touchOn(to)) Log.w(TAG, "touchscreen not read, the touchpad uses its own touches: " + l.lastError());
+            } catch (Exception e) {
+                Log.w(TAG, "touchOn failed: " + e);
+            }
+        });
+    }
+
+    void touchOff() {
+        IFdexDisplay l = link;
+        if (l == null) return;
+        worker.execute(() -> {
+            try {
+                l.touchOff();
+            } catch (Exception e) {
+                Log.w(TAG, "touchOff failed: " + e);
+            }
+        });
+    }
+
+    /**
+     * The phone's sound as the service captures it (see ShellSound), for a cast that can then do
+     * without the screen capture: 16-bit stereo PCM at {@code rate} until the pipe is closed; null
+     * if DeX is not on or Android refused. Waits for the service, so not on the main thread.
+     */
+    ParcelFileDescriptor soundOn(int rate) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return null;
+        try {
+            return worker.submit(() -> {
+                ParcelFileDescriptor pcm = l.soundOn(rate);
+                if (pcm == null) Log.w(TAG, "no sound from the service: " + l.lastError());
+                return pcm;
+            }).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            Log.w(TAG, "soundOn failed: " + e);
+            return null;
         }
     }
 
@@ -292,7 +361,7 @@ final class DexController {
         }
         displayId = id;
         Log.i(TAG, "DeX display on, id=" + id + (tv != null ? " (TV)" : ""));
-        showPointer();
+        newPointer();
         setState(State.ON);
         // The surface may have changed (or gone) while start was in flight.
         Sink now = sink();
@@ -337,15 +406,44 @@ final class DexController {
         setState(State.OFF);
     }
 
-    private void showPointer() {
+    /**
+     * The touchpad's pointer, with a virtual mouse plugged in for it so that DeX draws the pointer
+     * above every window; without the mouse, its own arrow shows once the touchpad moves it.
+     */
+    private void newPointer() {
         if (tv == null || pointer != null) return;
-        pointer = new TvPointer(app, this, displayId, tv.width(), tv.height());
-        pointer.show();
+        TvPointer p = new TvPointer(app, this, displayId, tv.width(), tv.height());
+        pointer = p;
+        IFdexDisplay l = link;
+        if (l == null) return;
+        worker.execute(() -> {
+            boolean on;
+            try {
+                on = l.mouseOn();
+                if (!on) Log.w(TAG, "no virtual mouse, the touchpad draws its own arrow: " + l.lastError());
+            } catch (Exception e) {
+                on = false;
+                Log.w(TAG, "mouseOn failed: " + e);
+            }
+            if (on) main.post(() -> {
+                if (pointer == p) p.useMouse();
+            });
+        });
     }
 
     private void hidePointer() {
-        if (pointer != null) pointer.hide();
+        if (pointer == null) return;
+        pointer.hide();
         pointer = null;
+        IFdexDisplay l = link;
+        if (l == null) return;  // stop() unplugs the mouse with the display
+        worker.execute(() -> {
+            try {
+                l.mouseOff();
+            } catch (Exception e) {
+                Log.w(TAG, "mouseOff failed: " + e);
+            }
+        });
     }
 
     private void setState(State s) {

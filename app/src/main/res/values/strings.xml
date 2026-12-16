@@ -41,6 +41,7 @@
     <string name="toast_tile_exists">The DeX button is already in quick settings.</string>
 
     <string name="density_title">Desktop size</string>
+    <string name="density_extra_compact">Extra compact (most on screen, for a big TV)</string>
     <string name="density_compact">Compact (more on screen)</string>
     <string name="density_normal">Normal</string>
     <string name="density_large">Large</string>
@@ -84,6 +85,7 @@
     <string name="error_cast_no_projection">Screen capture was not allowed.</string>
     <string name="error_cast_dex_ended">DeX was stopped, so casting ended.</string>
 
+    <string name="button_touchpad">Use the phone as a touchpad</string>
     <string name="touchpad_label">Touchpad</string>
     <string name="touchpad_hint">Move with one finger and tap to click. Two fingers: tap for a right click, drag to scroll. Touch and hold to drag.</string>
     <string name="touchpad_back">Back</string>

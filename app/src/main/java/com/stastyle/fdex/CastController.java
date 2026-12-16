@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.media.projection.MediaProjection;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.Surface;
@@ -52,12 +53,6 @@ final class CastController {
 
     /** Chrome's audio + video mirroring receiver, then Android's screen mirroring receiver. */
     static final String[] APP_IDS = {"0F5096E8", "674A0243"};
-    /**
-     * How long after capture the TV shows a frame. Chrome's 400 ms is made for the internet; a
-     * phone's own hotspot or the same Wi-Fi is a few ms away, and this still leaves time for a
-     * resend.
-     */
-    static final int TARGET_DELAY_MS = 150;
     /** Binding the Shizuku service and starting DeX, when it is not running yet. */
     private static final long DEX_WAIT_MS = 20_000;
     private static final int CONNECT_TIMEOUT_MS = 5000;
@@ -223,7 +218,7 @@ final class CastController {
             rnd.nextBytes(ivMask);
         }
 
-        JSONObject toJson() throws JSONException {
+        JSONObject toJson(CastTuning tuning) throws JSONException {
             JSONObject o = new JSONObject()
                     .put("index", index)
                     .put("type", audio ? "audio_source" : "video_source")
@@ -231,18 +226,18 @@ final class CastController {
                     .put("rtpProfile", "cast")
                     .put("rtpPayloadType", audio ? PT_AUDIO : PT_VIDEO)
                     .put("ssrc", ssrc)
-                    .put("targetDelay", TARGET_DELAY_MS)
+                    .put("targetDelay", tuning.delayMs)
                     .put("aesKey", hex(key))
                     .put("aesIvMask", hex(ivMask))
-                    .put("receiverRtcpEventLog", false)
+                    .put("receiverRtcpEventLog", tuning.eventLog)
                     .put("codecParameter", "")
                     .put("timeBase", "1/" + (audio ? RtpSender.TIMEBASE_AUDIO : RtpSender.TIMEBASE_VIDEO))
                     .put("channels", audio ? AudioCapture.CHANNELS : 1);
             if (audio) {
                 o.put("bitRate", AudioCapture.BIT_RATE);
             } else {
-                o.put("maxFrameRate", String.valueOf(VideoCapture.FPS))
-                        .put("maxBitRate", VideoCapture.BIT_RATE)
+                o.put("maxFrameRate", String.valueOf(tuning.fps))
+                        .put("maxBitRate", tuning.bitRate)
                         .put("resolutions", new JSONArray().put(new JSONObject()
                                 .put("width", VideoCapture.WIDTH).put("height", VideoCapture.HEIGHT)))
                         .put("profile", "")
@@ -284,6 +279,7 @@ final class CastController {
             if (!dex.onTv()) failed(this, DEX_ENDED);
         };
         private boolean closed;
+        private boolean captureEnded;
         private CastChannel channel;
         private volatile String transportId;
         private volatile String sessionId;
@@ -291,6 +287,7 @@ final class CastController {
         private VideoCapture video;
         private AudioCapture audio;
         private RtpSender videoSender;
+        private CastTuning tuning = CastTuning.DEFAULT;
 
         Session(MediaProjection projection, String host, boolean wantAudio, boolean wantDex) {
             this.projection = projection;
@@ -350,8 +347,10 @@ final class CastController {
 
         /** OFFER H.264 first, VP8 if the receiver will not take H.264; then start the streams. */
         private void negotiate() throws Exception {
+            tuning = CastTuning.read();
+            Log.i(TAG, "cast tuning " + tuning);
             AudioCapture a = null;
-            if (wantAudio) {
+            if (wantAudio && tuning.audio) {
                 a = new AudioCapture(projection);
                 try {
                     a.prepare();
@@ -372,7 +371,7 @@ final class CastController {
                 if (audio != null) streams.add(new Offered(0, true, "opus", rnd));
                 streams.add(new Offered(1, false, codec, rnd));
                 JSONArray supported = new JSONArray();
-                for (Offered o : streams) supported.put(o.toJson());
+                for (Offered o : streams) supported.put(o.toJson(tuning));
                 int seq = requestIds.getAndIncrement();
                 JSONObject reply = await(offers, seq, transportId, CastChannel.NS_WEBRTC, new JSONObject()
                         .put("type", "OFFER").put("seqNum", seq)
@@ -421,7 +420,7 @@ final class CastController {
                 as.setReceiverSsrc(audioReceiverSsrc);
                 st.add(as);
             }
-            VideoCapture vc = new VideoCapture(vs, videoOffer.codec,
+            VideoCapture vc = new VideoCapture(vs, videoOffer.codec, tuning.fps, tuning.bitRate,
                     reason -> main.post(() -> failed(this, reason)));
             synchronized (this) {
                 if (closed) {
@@ -438,13 +437,37 @@ final class CastController {
             if (isClosed()) throw new CastException(CONNECTION_LOST);
             if (!onTv) vc.mirror(projection, app.getResources().getDisplayMetrics().densityDpi);
             if (as != null) {
+                ParcelFileDescriptor pcm = onTv ? dex.soundOn(AudioCapture.RATE) : null;
+                synchronized (this) {
+                    if (closed) {
+                        if (pcm != null) pcm.close();
+                        throw new CastException(CONNECTION_LOST);
+                    }
+                    if (pcm != null) audio.useShellSound(pcm);
+                }
                 audio.start(as);
             } else if (audio != null) {
                 audio.stop();  // offered but not taken
             }
+            if (onTv && (as == null || audio.fromShell())) endScreenCapture();
             Log.i(TAG, "streaming " + (onTv ? "DeX" : "the phone screen") + " as " + videoOffer.codec
                     + (as != null ? " + opus audio" : " without sound") + " to " + host + ":" + answer.getInt("udpPort"));
             return true;
+        }
+
+        /**
+         * Ends the screen capture: with DeX on the TV and the sound from the Shizuku service
+         * nothing needs it, and while it runs Android hides the pointer from the TV over apps that
+         * show private content (Messages, for one).
+         */
+        private void endScreenCapture() {
+            synchronized (this) {
+                if (captureEnded) return;
+                captureEnded = true;
+            }
+            projection.unregisterCallback(projectionCallback);
+            projection.stop();
+            Log.i(TAG, "screen capture ended");
         }
 
         /** Puts DeX on the TV, drawing into the encoder's {@code input}; false to mirror the phone instead. */
@@ -567,8 +590,7 @@ final class CastController {
                 }
                 ch.close();
             }
-            projection.unregisterCallback(projectionCallback);
-            projection.stop();
+            endScreenCapture();
             Log.i(TAG, "cast session closed");
         }
     }

@@ -19,6 +19,7 @@ public class DensityTest {
 
     @Test
     public void unknownLevelFallsBackToNormal() {
+        assertEquals(231, Density.dpi(420, 3));
         assertEquals(Density.dpi(420, Density.DEFAULT_LEVEL), Density.dpi(420, 7));
         assertEquals(Density.dpi(420, Density.DEFAULT_LEVEL), Density.dpi(420, -1));
     }
@@ -33,6 +34,7 @@ public class DensityTest {
         assertEquals(213, Density.tvDpi(1));
         assertEquals(160, Density.tvDpi(0));
         assertEquals(266, Density.tvDpi(2));
+        assertEquals(120, Density.tvDpi(3));
     }
 
     @Test

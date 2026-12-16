@@ -5,6 +5,7 @@ import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeMap;
 
 import javax.crypto.Cipher;
@@ -43,6 +44,9 @@ final class RtpSender {
     static final int ALL_PACKETS = 0xFFFF;
     static final int RTCP_SR = 200;
     static final int RTCP_PSFB = 206;
+    static final int RTCP_APP = 204;
+    /** APP subtype of the receiver's event log. */
+    static final int APP_RECEIVER_LOG = 2;
     static final int FMT_PLI = 1;
     static final int FMT_CAST = 15;
     private static final int CAST = 0x43415354;  // "CAST"
@@ -77,6 +81,17 @@ final class RtpSender {
     long statFrames, statDropped, statResent, statNacks, statPli;
     /** The playout delay the receiver last reported, in ms. */
     int statPlayoutDelayMs;
+    // From the receiver's event log, since the last stats line: frames shown and how early (ms).
+    private int shown, late, earlyMin, earlyMax;
+    private long earlySum;
+    private boolean anyShown;
+    private int lastShownRtp;
+    // Time between the captures of consecutive frames sent, since the last stats line, while the
+    // picture moves (gaps over GAP_MAX_NS are pauses): uneven gaps show as a jerky picture.
+    private static final long GAP_MAX_NS = 100_000_000L;
+    private long lastCaptureNs = Long.MIN_VALUE;
+    private int gaps;
+    private long gapSum, gapMin, gapMax;
 
     private static final class Frame {
         final byte[][] packets;
@@ -137,6 +152,14 @@ final class RtpSender {
             return -1;
         }
         needKeyFrame = false;
+        long gap = captureNs - lastCaptureNs;
+        if (lastCaptureNs != Long.MIN_VALUE && gap > 0 && gap <= GAP_MAX_NS) {
+            gapMin = gaps == 0 ? gap : Math.min(gapMin, gap);
+            gapMax = gaps == 0 ? gap : Math.max(gapMax, gap);
+            gapSum += gap;
+            gaps++;
+        }
+        lastCaptureNs = captureNs;
         if (!reported) sendReport(nowNs);
         int frameId = ++lastFrameId;
         byte[] encrypted = crypt(frameId, data, length);
@@ -209,6 +232,52 @@ final class RtpSender {
         long seconds = Math.floorDiv(unixNs, 1_000_000_000L);
         long fraction = Math.floorMod(unixNs, 1_000_000_000L);
         return (seconds + NTP_EPOCH_OFFSET) << 32 | (fraction << 32) / 1_000_000_000L;
+    }
+
+    /**
+     * The receiver's event log (RTCP APP "CAST", subtype 2, after the name): per frame an RTP
+     * timestamp, then events of 4 bytes each. A playout event carries how long before its
+     * playout time the frame was ready (negative: late). Frames are repeated in later packets;
+     * only newer ones count.
+     */
+    synchronized void onReceiverLog(ByteBuffer in) {
+        while (in.remaining() >= 8) {
+            int rtp = in.getInt();
+            int events = (in.get() & 0xFF) + 1;
+            in.position(in.position() + 3);  // event time base
+            for (int i = 0; i < events && in.remaining() >= 4; i++) {
+                short delta = in.getShort();
+                int type = (in.getShort() & 0xFFFF) >>> 12;
+                boolean playout = type == 12 || type == 7 || type == 2;  // unified, old video, old audio
+                if (!playout || anyShown && rtp - lastShownRtp <= 0) continue;
+                anyShown = true;
+                lastShownRtp = rtp;
+                earlyMin = shown == 0 ? delta : Math.min(earlyMin, delta);
+                earlyMax = shown == 0 ? delta : Math.max(earlyMax, delta);
+                shown++;
+                if (delta < 0) late++;
+                earlySum += delta;
+            }
+        }
+    }
+
+    /** The event log since the last call, for the stats line; empty if the receiver sent none. */
+    synchronized String takeShownStats() {
+        if (shown == 0) return "";
+        String s = " shown=" + shown + " late=" + late + " early=" + earlyMin + "/" + earlySum / shown + "/" + earlyMax + "ms";
+        shown = 0;
+        late = 0;
+        earlySum = 0;
+        return s;
+    }
+
+    /** Capture gaps since the last call, for the stats line; empty while the picture stood still. */
+    synchronized String takeGapStats() {
+        if (gaps == 0) return "";
+        String s = String.format(Locale.ROOT, " gap=%.1f/%.1f/%.1fms", gapMin / 1e6, gapSum / 1e6 / gaps, gapMax / 1e6);
+        gaps = 0;
+        gapSum = 0;
+        return s;
     }
 
     /** A picture loss indication: the receiver cannot decode until the next key frame. */
@@ -323,6 +392,15 @@ final class RtpSender {
                     } else if (fmt == FMT_CAST) {
                         ByteBuffer body = ByteBuffer.wrap(packet, b.position(), end - b.position()).slice();
                         if (s.onFeedback(body, nowNs) && !needKey.contains(s)) needKey.add(s);
+                    }
+                }
+            }
+            if (type == RTCP_APP && (first & 0x1F) == APP_RECEIVER_LOG && end - b.position() >= 8) {
+                int from = b.getInt();
+                if (b.getInt() == CAST) {
+                    ByteBuffer body = ByteBuffer.wrap(packet, b.position(), end - b.position()).slice();
+                    for (RtpSender s : senders) {
+                        if (s.receiverSsrc == from) s.onReceiverLog(body.duplicate());
                     }
                 }
             }

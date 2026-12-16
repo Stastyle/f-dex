@@ -97,7 +97,8 @@ final class CastStreamer implements Closeable {
             Log.i(TAG, "cast stream ssrc=" + s.ssrc + " frames=" + s.statFrames + " dropped=" + s.statDropped
                     + " nacks=" + s.statNacks + " resent=" + s.statResent + " pli=" + s.statPli
                     + " delay=" + s.statPlayoutDelayMs + "ms"
-                    + " last=" + s.lastFrameId() + " checkpoint=" + s.checkpoint() + " kept=" + s.framesInHistory());
+                    + " last=" + s.lastFrameId() + " checkpoint=" + s.checkpoint() + " kept=" + s.framesInHistory()
+                    + s.takeGapStats() + s.takeShownStats());
         }
     }
 

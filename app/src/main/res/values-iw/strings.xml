@@ -41,6 +41,7 @@
     <string name="toast_tile_exists">כפתור DeX כבר נמצא בהגדרות המהירות.</string>
 
     <string name="density_title">גודל שולחן העבודה</string>
+    <string name="density_extra_compact">קומפקטי במיוחד (הכי הרבה תוכן, לטלוויזיה גדולה)</string>
     <string name="density_compact">קומפקטי (יותר תוכן על המסך)</string>
     <string name="density_normal">רגיל</string>
     <string name="density_large">גדול</string>
@@ -84,6 +85,7 @@
     <string name="error_cast_no_projection">צילום המסך לא אושר.</string>
     <string name="error_cast_dex_ended">DeX נעצר, ולכן השידור הסתיים.</string>
 
+    <string name="button_touchpad">השתמש בטלפון כמשטח מגע</string>
     <string name="touchpad_label">משטח מגע</string>
     <string name="touchpad_hint">הזז באצבע אחת והקש ללחיצה. שתי אצבעות: הקשה ללחיצה ימנית, גרירה לגלילה. לחיצה ארוכה לגרירה.</string>
     <string name="touchpad_back">חזור</string>

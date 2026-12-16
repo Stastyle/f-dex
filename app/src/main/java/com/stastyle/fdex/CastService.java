@@ -107,7 +107,7 @@ public final class CastService extends Service implements CastController.Listene
                         : new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
         String name = device == null ? "" : device;
-        return new Notification.Builder(this, CHANNEL)
+        Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_cast)
                 .setContentTitle(getString(on ? R.string.cast_notif_on : R.string.cast_notif_connecting, name))
                 .setContentText(getString(tv ? R.string.cast_notif_text_dex : R.string.cast_notif_text))
@@ -115,8 +115,12 @@ public final class CastService extends Service implements CastController.Listene
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_SERVICE)
-                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_cast),
+                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        if (tv) {
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_cast),
+                    getString(R.string.touchpad_label), open).build());
+        }
+        return b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_cast),
                         getString(R.string.action_stop),
                         stopIntent(this)).build())
                 .build();
