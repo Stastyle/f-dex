@@ -96,6 +96,7 @@ final class CastStreamer implements Closeable {
         for (RtpSender s : senders) {
             Log.i(TAG, "cast stream ssrc=" + s.ssrc + " frames=" + s.statFrames + " dropped=" + s.statDropped
                     + " nacks=" + s.statNacks + " resent=" + s.statResent + " pli=" + s.statPli
+                    + " delay=" + s.statPlayoutDelayMs + "ms"
                     + " last=" + s.lastFrameId() + " checkpoint=" + s.checkpoint() + " kept=" + s.framesInHistory());
         }
     }

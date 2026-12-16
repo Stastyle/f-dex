@@ -16,7 +16,8 @@ import android.util.Log;
 
 /**
  * Holds the screen capture while casting (Android only hands it to a foreground service of type
- * mediaProjection) and shows the ongoing "casting to …" notification with a Stop action.
+ * mediaProjection) and shows the ongoing "casting to …" notification with a Stop action; with
+ * DeX on the TV, tapping it opens the touchpad.
  */
 public final class CastService extends Service implements CastController.Listener {
 
@@ -100,14 +101,16 @@ public final class CastService extends Service implements CastController.Listene
     }
 
     private Notification notification(String device, boolean on) {
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        boolean tv = on && DexController.get(this).onTv();
+        PendingIntent open = PendingIntent.getActivity(this, tv ? 1 : 0,
+                tv ? TouchpadActivity.intent(this)
+                        : new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
         String name = device == null ? "" : device;
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_cast)
                 .setContentTitle(getString(on ? R.string.cast_notif_on : R.string.cast_notif_connecting, name))
-                .setContentText(getString(R.string.cast_notif_text))
+                .setContentText(getString(tv ? R.string.cast_notif_text_dex : R.string.cast_notif_text))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

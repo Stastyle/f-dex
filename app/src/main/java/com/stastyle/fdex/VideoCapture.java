@@ -17,9 +17,11 @@ import java.nio.ByteBuffer;
 import java.util.function.Consumer;
 
 /**
- * Mirrors the phone's screen into a hardware video encoder and hands every encoded frame to the
- * stream's {@link RtpSender}. The mirror keeps the screen's aspect ratio inside the fixed 16:9
- * frame (black bars), so folding or rotating the phone needs no renegotiation.
+ * The TV picture: a hardware video encoder whose input surface the DeX display draws into at
+ * the TV's own 1920 x 1080 (or, without DeX, a mirror of the phone's screen with black bars),
+ * handing every encoded frame to the stream's {@link RtpSender}. Tuned for delay over size: no
+ * frame reordering, no frames held back in the encoder, and a steady 30 fps even when the
+ * picture stands still so the last change never waits for the next one.
  */
 final class VideoCapture {
 
@@ -32,11 +34,11 @@ final class VideoCapture {
     private static final String TAG = FdexDisplayService.TAG;
     private static final long KEY_REQUEST_GAP_NS = 300_000_000L;
 
-    private final MediaProjection projection;
     private final RtpSender sender;
     private final String codecName;
     private final Consumer<String> failed;
     private HandlerThread thread;
+    private Handler handler;
     private MediaCodec codec;
     private Surface input;
     private VirtualDisplay display;
@@ -45,8 +47,7 @@ final class VideoCapture {
     private volatile long lastKeyRequestNs;
     private volatile boolean stopped;
 
-    VideoCapture(MediaProjection projection, RtpSender sender, String codecName, Consumer<String> failed) {
-        this.projection = projection;
+    VideoCapture(RtpSender sender, String codecName, Consumer<String> failed) {
         this.sender = sender;
         this.codecName = codecName;
         this.failed = failed;
@@ -56,10 +57,12 @@ final class VideoCapture {
         return VP8.equals(codecName) ? MediaFormat.MIMETYPE_VIDEO_VP8 : MediaFormat.MIMETYPE_VIDEO_AVC;
     }
 
-    void start(int dpi) throws IOException {
+    /** Starts the encoder; returns the surface to draw the TV picture into. */
+    synchronized Surface start() throws IOException {
+        if (stopped) throw new IOException("stopped");
         thread = new HandlerThread("fdex-cast-video");
         thread.start();
-        Handler handler = new Handler(thread.getLooper());
+        handler = new Handler(thread.getLooper());
         String mime = mime(codecName);
         codec = MediaCodec.createEncoderByType(mime);
         MediaCodec.Callback callback = new MediaCodec.Callback() {
@@ -87,29 +90,46 @@ final class VideoCapture {
         try {
             codec.configure(format(mime, true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         } catch (RuntimeException e) {
-            Log.w(TAG, "encoder refused the profile, using its defaults: " + e);
+            Log.w(TAG, "encoder refused the tuning, using its defaults: " + e);
             codec.reset();
             codec.setCallback(callback, handler);
             codec.configure(format(mime, false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         }
         input = codec.createInputSurface();
         codec.start();
-        display = projection.createVirtualDisplay("F-Dex cast", WIDTH, HEIGHT, dpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, handler);
-        Log.i(TAG, "video capture " + WIDTH + "x" + HEIGHT + " " + mime + " via " + codec.getName());
+        Log.i(TAG, "video encoder " + WIDTH + "x" + HEIGHT + " " + mime + " via " + codec.getName());
+        return input;
     }
 
-    private static MediaFormat format(String mime, boolean withProfile) {
+    /** Mirrors the phone's screen into the encoder, for when DeX cannot be shown on the TV. */
+    synchronized void mirror(MediaProjection projection, int dpi) {
+        if (stopped) return;
+        display = projection.createVirtualDisplay("F-Dex cast", WIDTH, HEIGHT, dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, handler);
+        Log.i(TAG, "video mirrors the phone screen");
+    }
+
+    /** The encoder's input surface; null before {@link #start} and after {@link #stop}. */
+    synchronized Surface input() {
+        return input;
+    }
+
+    private static MediaFormat format(String mime, boolean tuned) {
         MediaFormat f = MediaFormat.createVideoFormat(mime, WIDTH, HEIGHT);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
         f.setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, FPS);
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5);
-        // A still screen produces no frames; repeat the last one so the receiver keeps getting video.
-        f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000);
+        // A still screen produces no frames; repeating the last one every frame time keeps the
+        // stream going and pushes the final frame of a change out of an encoder that holds some.
+        f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 1_000_000 / FPS);
         f.setInteger(MediaFormat.KEY_PRIORITY, 0);  // real time
-        if (withProfile && MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
+        if (!tuned) return f;
+        // Out after one frame in, not four (the Qualcomm encoder's default).
+        f.setInteger(MediaFormat.KEY_LATENCY, 1);
+        f.setInteger("vendor.qti-ext-enc-low-latency.enable", 1);
+        if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
             // Baseline: no frame reordering, so the TV's decoder shows each frame as it arrives.
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
             f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41);
@@ -178,7 +198,7 @@ final class VideoCapture {
         }
     }
 
-    void stop() {
+    synchronized void stop() {
         stopped = true;
         if (display != null) display.release();
         display = null;

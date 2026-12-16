@@ -16,18 +16,27 @@ import android.widget.Toast;
 /**
  * The DeX desktop on the phone's screen: a full-screen SurfaceView that the DeX display draws
  * into, with every touch, mouse and key event (except volume and power) passed on to it.
- * Leaving it keeps DeX running in the background; the tile or the notification ends it.
+ * Leaving it keeps DeX running in the background; the tile or the notification ends it. While
+ * DeX is on the TV the phone is a touchpad instead ({@link TouchpadActivity}).
  */
 public final class DexActivity extends Activity implements SurfaceHolder.Callback, DexController.Listener {
 
     private DexController dex;
     private SurfaceView view;
     private final int[] origin = new int[2];
+    /** DeX went to the TV: finishing here must not end it. */
+    private boolean handedOver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dex = DexController.get(this);
+        if (dex.onTv()) {
+            handedOver = true;
+            startActivity(TouchpadActivity.intent(this));
+            finish();
+            return;
+        }
         getWindow().getAttributes().layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         view = new SurfaceView(this);
@@ -72,6 +81,11 @@ public final class DexActivity extends Activity implements SurfaceHolder.Callbac
 
     @Override
     public void onDexStateChanged(DexController.State state) {
+        if (dex.onTv()) {
+            handedOver = true;  // casting took DeX to the TV; the phone is the phone again
+            finish();
+            return;
+        }
         if (state != DexController.State.OFF) return;
         String error = dex.lastError();
         if (error != null) {
@@ -133,7 +147,7 @@ public final class DexActivity extends Activity implements SurfaceHolder.Callbac
     protected void onDestroy() {
         dex.removeListener(this);
         // Swiped away from Recents: end DeX (a no-op when it already ended).
-        if (isFinishing()) dex.stop();
+        if (isFinishing() && !handedOver) dex.stop();
         super.onDestroy();
     }
 }

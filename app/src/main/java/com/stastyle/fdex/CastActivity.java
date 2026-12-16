@@ -72,8 +72,10 @@ public final class CastActivity extends Activity {
                 (d, w) -> done()));
         Context app = getApplicationContext();
         new Thread(() -> {
-            // Lets screen capture start without Android's confirmation each time (needs Shizuku).
+            // Lets screen capture start without Android's confirmation each time, and the
+            // touchpad's pointer show on the TV (both need Shizuku).
             ShizukuShell.allowProjection(app);
+            ShizukuShell.allowOverlay(app);
             CastDiscovery.Device quick = !choose && last != null ? CastDiscovery.probe(last) : null;
             List<CastDiscovery.Device> found = quick != null ? List.of(quick) : CastDiscovery.scan(last);
             runOnUiThread(() -> onFound(found));

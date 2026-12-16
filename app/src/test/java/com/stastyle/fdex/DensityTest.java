@@ -27,4 +27,17 @@ public class DensityTest {
     public void neverBelowTheFloor() {
         assertEquals(120, Density.dpi(100, 0));
     }
+
+    @Test
+    public void tvNormalIsTvdpi() {
+        assertEquals(213, Density.tvDpi(1));
+        assertEquals(160, Density.tvDpi(0));
+        assertEquals(266, Density.tvDpi(2));
+    }
+
+    @Test
+    public void tvUnknownLevelFallsBackToNormal() {
+        assertEquals(Density.tvDpi(Density.DEFAULT_LEVEL), Density.tvDpi(5));
+        assertEquals(Density.tvDpi(Density.DEFAULT_LEVEL), Density.tvDpi(-1));
+    }
 }
