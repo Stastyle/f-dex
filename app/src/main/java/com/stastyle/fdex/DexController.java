@@ -26,7 +26,8 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The display draws into the activity's surface on the phone, or into the cast's video
  * encoder while DeX is on the TV, or into a computer's (see PcController) while it is in a
- * browser there; the TV or the computer wins while it lasts, the one that came last of the two.
+ * browser there, or into the car's screen (see CarScreen) while it is in Android Auto; the TV,
+ * the computer or the car wins while it lasts, the one that came last.
  */
 final class DexController {
 
@@ -37,10 +38,13 @@ final class DexController {
         void onDexStateChanged(State state);
     }
 
-    /** A surface for the display to draw into, at its size and density; {@code pc} for a computer's. */
-    private record Sink(Surface surface, int width, int height, int dpi, boolean pc) {
+    /** Where the desktop is shown. */
+    enum Where { PHONE, TV, PC, CAR }
+
+    /** A surface for the display to draw into, at its size and density, and whose it is. */
+    private record Sink(Surface surface, int width, int height, int dpi, Where where) {
         Sink(Surface surface, int width, int height, int dpi) {
-            this(surface, width, height, dpi, false);
+            this(surface, width, height, dpi, Where.PHONE);
         }
     }
 
@@ -68,9 +72,9 @@ final class DexController {
     private String lastError;
     /** The activity's surface; NOWHERE while the activity is not on screen. */
     private Sink screen = NOWHERE;
-    /** The cast's video encoder while DeX is on the TV, or a computer's; null otherwise. */
+    /** The cast's video encoder while DeX is on the TV, or a computer's, or the car's screen; null otherwise. */
     private volatile Sink tv;
-    /** DeX was started for the TV (or a computer), so it ends when the cast does. */
+    /** DeX was started for the TV (or a computer, or the car), so it ends when that does. */
     private boolean forTv;
     /** The pending {@link #showOnTv} result while the display starts. */
     private CompletableFuture<Integer> tvShown;
@@ -92,17 +96,26 @@ final class DexController {
 
     /** True while the desktop is shown on the TV instead of the phone. */
     boolean onTv() {
-        Sink t = tv;
-        return t != null && !t.pc();
+        return where() == Where.TV;
     }
 
     /** True while the desktop is shown on a computer instead of the phone. */
     boolean onPc() {
-        Sink t = tv;
-        return t != null && t.pc();
+        return where() == Where.PC;
     }
 
-    /** True while the desktop draws into {@code s} (a cast's or a computer's encoder). */
+    /** True while the desktop is shown on the car's screen instead of the phone. */
+    boolean inCar() {
+        return where() == Where.CAR;
+    }
+
+    /** Where the desktop is shown: on the phone unless the TV, a computer or the car has it. */
+    Where where() {
+        Sink t = tv;
+        return t != null ? t.where() : Where.PHONE;
+    }
+
+    /** True while the desktop draws into {@code s} (a cast's or a computer's encoder, the car's screen). */
     boolean showsOn(Surface s) {
         Sink t = tv;
         return t != null && t.surface() == s;
@@ -151,12 +164,23 @@ final class DexController {
     }
 
     /**
-     * The desktop size setting changed: DeX on the TV takes it at once; on the phone it applies
-     * when the activity's surface is attached again.
+     * The desktop size setting changed: DeX on the TV or in the car takes it at once; on the
+     * phone it applies when the activity's surface is attached again.
      */
     void densityChanged() {
-        if (tv == null || tv.pc()) return;  // a computer's follows its window (see PcSession)
-        tv = new Sink(tv.surface(), tv.width(), tv.height(), Density.tvDpi(app));
+        // A computer's follows its window (see PcSession).
+        Sink t = tv;
+        if (t == null) return;
+        int dpi;
+        if (t.where() == Where.TV) {
+            dpi = Density.tvDpi(app);
+        } else if (t.where() == Where.CAR) {
+            dpi = Density.carDpi(t.width(), t.height(), Density.level(app));
+        } else {
+            return;
+        }
+        Log.i(TAG, "desktop size in the " + name(t.where()) + ": " + dpi + " dpi");
+        tv = new Sink(t.surface(), t.width(), t.height(), dpi, t.where());
         if (state == State.ON && link != null) push(link, tv);
     }
 
@@ -184,13 +208,14 @@ final class DexController {
     }
 
     /**
-     * On the TV, a text field in DeX brings up the phone's keyboard, as the touchpad's does,
-     * instead of one on the TV that nothing can type on; on the phone it shows inside DeX.
+     * On the TV or in the car, a text field in DeX brings up the phone's keyboard, as the
+     * touchpad's does, instead of one there that nothing can type on; on the phone it shows
+     * inside DeX.
      */
     private int imePolicy(Sink to) {
         if (to != tv) return FdexDisplayService.IME_LOCAL;
         // A computer has its own keyboard; DeX shows none.
-        return to.pc() ? FdexDisplayService.IME_HIDE : FdexDisplayService.IME_ON_PHONE;
+        return to.where() == Where.PC ? FdexDisplayService.IME_HIDE : FdexDisplayService.IME_ON_PHONE;
     }
 
     /**
@@ -199,7 +224,7 @@ final class DexController {
      * with the display id once the display draws there, or -1 if DeX did not start.
      */
     CompletableFuture<Integer> showOnTv(Surface s, int w, int h, int density) {
-        return show(new Sink(s, w, h, density, false));
+        return show(new Sink(s, w, h, density, Where.TV));
     }
 
     /**
@@ -208,13 +233,21 @@ final class DexController {
      * in as injected events at the spot it points to, and its own pointer shows there.
      */
     CompletableFuture<Integer> showOnPc(Surface s, int w, int h, int density) {
-        return show(new Sink(s, w, h, density, true));
+        return show(new Sink(s, w, h, density, Where.PC));
+    }
+
+    /**
+     * Moves DeX onto the car's screen, as {@link #showOnTv} onto the TV; also when that screen
+     * changed size. No pointer: a tap on the car's screen goes in as a touch where it was.
+     */
+    CompletableFuture<Integer> showInCar(Surface s, int w, int h, int density) {
+        return show(new Sink(s, w, h, density, Where.CAR));
     }
 
     private CompletableFuture<Integer> show(Sink to) {
         if (tvShown != null) tvShown.complete(-1);
         tvShown = null;
-        if (to.pc()) hidePointer();
+        if (to.where() != Where.TV) hidePointer();
         tv = to;
         CompletableFuture<Integer> shown = new CompletableFuture<>();
         switch (state) {
@@ -239,7 +272,7 @@ final class DexController {
     }
 
     /**
-     * The cast (or computer) that showed DeX on {@code s} is over: DeX ends too if it started it, or goes
+     * The cast (or computer, or car) that showed DeX on {@code s} is over: DeX ends too if it started it, or goes
      * on off screen (the notification brings it back to the phone). {@code done} runs on the
      * worker once the display has let go of {@code s}, so the encoder can be released.
      */
@@ -248,7 +281,7 @@ final class DexController {
             done.run();
             return;
         }
-        Log.i(TAG, "DeX leaves the " + (tv.pc() ? "computer" : "TV"));
+        Log.i(TAG, "DeX leaves the " + name(tv.where()));
         hidePointer();
         tv = null;
         if (tvShown != null) tvShown.complete(-1);
@@ -260,6 +293,29 @@ final class DexController {
             notifyListeners();
         }
         worker.execute(done);
+    }
+
+    /**
+     * The car's screen {@code s} is going away while DeX stays in the car (another app is on the
+     * car's screen): the display lets go of it, and the desktop runs on unseen until the car
+     * shows it again. Waits briefly, as {@link #detach}, since the surface is released next.
+     */
+    void parkInCar(Surface s) {
+        Sink t = tv;
+        if (t == null || t.surface() != s) return;
+        tv = new Sink(null, t.width(), t.height(), t.dpi(), Where.CAR);
+        if (state != State.ON || link == null) return;
+        try {
+            push(link, tv).get(1, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            Log.w(TAG, "park wait: " + e);
+        }
+    }
+
+    /** DeX leaves the car (Android Auto ended), as {@link #leaveTv} leaves the TV. */
+    void leaveCar() {
+        Sink t = tv;
+        if (t != null && t.where() == Where.CAR) leaveTv(t.surface(), () -> {});
     }
 
     /** Releases the display (its windows move to the phone screen) and ends the session. */
@@ -291,6 +347,22 @@ final class DexController {
             l.injectMotion(ev);
         } catch (Exception e) {
             Log.w(TAG, "injectMotion failed: " + e);
+        }
+    }
+
+    /**
+     * The windows of apps on the desktop, the front one first: left, top, right, bottom and 1 if
+     * focused (else 0) for each; null if DeX is not on or the service cannot tell. Asks the
+     * service and waits for it, a few milliseconds.
+     */
+    int[] appWindows() {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return null;
+        try {
+            return l.appWindows();
+        } catch (Exception e) {
+            Log.w(TAG, "appWindows failed: " + e);
+            return null;
         }
     }
 
@@ -457,7 +529,7 @@ final class DexController {
             return;
         }
         displayId = id;
-        Log.i(TAG, "DeX display on, id=" + id + (tv != null ? (tv.pc() ? " (computer)" : " (TV)") : ""));
+        Log.i(TAG, "DeX display on, id=" + id + (tv != null ? " (" + name(tv.where()) + ")" : ""));
         newPointer();
         setState(State.ON);
         // The surface may have changed (or gone) while start was in flight.
@@ -508,7 +580,7 @@ final class DexController {
      * above every window; without the mouse, its own arrow shows once the touchpad moves it.
      */
     private void newPointer() {
-        if (tv == null || tv.pc() || pointer != null) return;
+        if (tv == null || tv.where() != Where.TV || pointer != null) return;
         TvPointer p = new TvPointer(app, this, displayId, tv.width(), tv.height());
         pointer = p;
         IFdexDisplay l = link;
@@ -542,6 +614,19 @@ final class DexController {
                 Log.w(TAG, "mouseOff failed: " + e);
             }
         });
+    }
+
+    private static String name(Where w) {
+        switch (w) {
+            case TV:
+                return "TV";
+            case PC:
+                return "computer";
+            case CAR:
+                return "car";
+            default:
+                return "phone";
+        }
     }
 
     private void setState(State s) {

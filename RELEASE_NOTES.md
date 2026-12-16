@@ -2,6 +2,20 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.07.01
+
+- New: **DeX in Android Auto**. F-Dex shows up in the car's app list; open it there and the car's screen shows the DeX desktop, at the car screen's own size and density. Android Auto shows apps not from Google Play only with its developer setting "Unknown sources"; "How it works" has the steps.
+- The desktop size setting applies in the car too: each size sets how tall the desktop is on the car's screen (Tiny 540 dp, Small 470, Normal 410, Large 360).
+- Tap the car's screen to click. An icon on the DeX desktop opens on the second tap (the first selects it); icons on the taskbar and in the apps list open on one.
+- Swipe to scroll the window in front, or the window you last tapped in; a quick swipe keeps scrolling a moment and slows down, as on the phone. If a swipe does nothing, tap the arrows button first.
+- The small power icon in the corner of the car's screen stops DeX. When another app is on the car's screen, DeX keeps running unseen and comes back when F-Dex is opened again. When Android Auto ends, DeX stops if it was started for the car, or goes back to the phone.
+- One screen at a time: the car, the TV, a computer and the phone take DeX from one another. The car then says where DeX went, with **Show DeX here**.
+- The phone's main card and notification say when DeX is in the car.
+- The car's events (taps, swipes, flings, the screen's size) are written to `car.log` in the app's files on the phone (Android/data/com.stastyle.fdex/files), to find out what went wrong after a drive.
+- No driving lock: this version is for testing while parked, and does not limit itself while the car moves.
+- Known issue: changing the desktop size while DeX is on the car's screen can leave the car's screen black; set it back to Normal.
+- Earlier test builds: 1.05.01 to 1.05.03 (pull request #5).
+
 ## v1.06.01
 
 - Fix: F-Dex now sees that Shizuku is installed. Until now, while Shizuku was not running, the first step of "Set up once" offered **Get** instead of **Open** and opened Shizuku's page in Google Play instead of Shizuku itself, so Shizuku could not be started from F-Dex.
