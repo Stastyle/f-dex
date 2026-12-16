@@ -1,0 +1,63 @@
+package com.stastyle.fdex;
+
+import android.app.AppOpsManager;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Process;
+import android.util.Log;
+
+import java.lang.reflect.Method;
+import java.util.concurrent.TimeUnit;
+
+import rikka.shizuku.Shizuku;
+import rikka.shizuku.ShizukuRemoteProcess;
+
+/** One-off shell commands through Shizuku, for setup steps the user would otherwise click through. */
+final class ShizukuShell {
+
+    private static final String TAG = FdexDisplayService.TAG;
+    private static final String OP_PROJECT_MEDIA = "android:project_media";
+
+    private ShizukuShell() {}
+
+    /**
+     * Runs {@code cmd} as the shell user; true if it exited 0 within 5 s. Blocking, so never on
+     * the main thread. Shizuku 13 made newProcess private in favour of user services; for a
+     * single command it is still the simplest path.
+     */
+    static boolean run(String... cmd) {
+        if (!ShizukuLink.binderReady()) return false;
+        try {
+            if (Shizuku.isPreV11() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return false;
+            Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+            m.setAccessible(true);
+            ShizukuRemoteProcess p = (ShizukuRemoteProcess) m.invoke(null, cmd, null, null);
+            int code = p.waitForTimeout(5, TimeUnit.SECONDS) ? p.exitValue() : -1;
+            if (code == -1) p.destroy();
+            Log.i(TAG, "shizuku: " + String.join(" ", cmd) + " -> " + code);
+            return code == 0;
+        } catch (Throwable t) {
+            Log.w(TAG, "shizuku command failed: " + t);
+            return false;
+        }
+    }
+
+    /** True if screen capture needs no confirmation dialog (PROJECT_MEDIA app-op allowed). */
+    static boolean projectionAllowed(Context c) {
+        try {
+            return c.getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(OP_PROJECT_MEDIA,
+                    Process.myUid(), c.getPackageName()) == AppOpsManager.MODE_ALLOWED;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Allows F-Dex to capture the screen without the "start recording or casting?" dialog each
+     * time, the same as ticking "don't ask again" on older Android. Needs Shizuku; blocking.
+     */
+    static void allowProjection(Context c) {
+        if (projectionAllowed(c)) return;
+        run("appops", "set", c.getPackageName(), "PROJECT_MEDIA", "allow");
+    }
+}

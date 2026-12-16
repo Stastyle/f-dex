@@ -11,34 +11,44 @@ import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import rikka.shizuku.Shizuku;
 
-/** Status and setup: Shizuku, the tile, the desktop density, and start / stop. */
-public final class MainActivity extends Activity implements DexController.Listener {
+/** Status and setup: Shizuku, the tiles, the desktop density, and start / stop of DeX and casting. */
+public final class MainActivity extends Activity implements DexController.Listener, CastController.Listener {
 
     private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
     private static final int REQ_SHIZUKU = 8;
+    private static final int REQ_AUDIO = 9;
     private static final int[] DENSITY_IDS = {R.id.density_compact, R.id.density_normal, R.id.density_large};
 
     private DexController dex;
+    private CastController cast;
     private TextView status;
     private Button shizukuButton;
     private Button stopButton;
+    private Button castStopButton;
 
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> runOnUiThread(this::refresh);
     private final Shizuku.OnBinderDeadListener binderDead = () -> runOnUiThread(this::refresh);
     private final Shizuku.OnRequestPermissionResultListener permissionResult =
             (code, result) -> runOnUiThread(this::refresh);
 
-    /** A user-facing line for a failure reason from {@link DexController#lastError()}. */
+    /** A user-facing line for a failure reason from DexController or CastController {@code lastError()}. */
     static String describe(Context c, String reason) {
         if (reason == null) return "";
         if (reason.equals(ShizukuLink.UNAVAILABLE)) return c.getString(R.string.error_shizuku_down);
         if (reason.startsWith(ShizukuLink.DENIED)) return c.getString(R.string.error_shizuku_denied);
+        if (reason.startsWith(CastController.CONNECT_FAILED)) return c.getString(R.string.error_cast_connect_failed);
+        if (reason.startsWith(CastController.LAUNCH_FAILED)) return c.getString(R.string.error_cast_launch_failed);
+        if (reason.startsWith(CastController.REJECTED)) return c.getString(R.string.error_cast_rejected);
+        if (reason.startsWith(CastController.ENDED_BY_TV)) return c.getString(R.string.error_cast_ended_by_tv);
+        if (reason.startsWith(CastController.CONNECTION_LOST)) return c.getString(R.string.error_cast_connection_lost);
+        if (reason.startsWith(CastController.NO_PROJECTION)) return c.getString(R.string.error_cast_no_projection);
         return reason;
     }
 
@@ -47,14 +57,31 @@ public final class MainActivity extends Activity implements DexController.Listen
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         dex = DexController.get(this);
+        cast = CastController.get(this);
         status = findViewById(R.id.status);
         shizukuButton = findViewById(R.id.shizuku);
         stopButton = findViewById(R.id.stop);
+        castStopButton = findViewById(R.id.cast_stop);
 
         findViewById(R.id.start).setOnClickListener(v -> startActivity(new Intent(this, DexActivity.class)));
         stopButton.setOnClickListener(v -> dex.stop());
         shizukuButton.setOnClickListener(v -> onShizukuClicked());
-        findViewById(R.id.add_tile).setOnClickListener(v -> requestTile());
+        findViewById(R.id.add_tile).setOnClickListener(v -> requestTile(FdexTileService.class,
+                R.string.tile_label, R.drawable.ic_tile, R.string.toast_tile_exists));
+
+        findViewById(R.id.cast).setOnClickListener(v -> startActivity(CastActivity.intent(this, false)));
+        findViewById(R.id.cast_choose).setOnClickListener(v -> startActivity(CastActivity.intent(this, true)));
+        castStopButton.setOnClickListener(v -> cast.stop());
+        findViewById(R.id.add_cast_tile).setOnClickListener(v -> requestTile(CastTileService.class,
+                R.string.cast_tile_label, R.drawable.ic_cast, R.string.toast_cast_tile_exists));
+        CheckBox audio = findViewById(R.id.cast_audio);
+        audio.setChecked(CastController.prefs(this).getBoolean(CastController.PREF_AUDIO, true));
+        audio.setOnCheckedChangeListener((b, on) -> {
+            CastController.prefs(this).edit().putBoolean(CastController.PREF_AUDIO, on).apply();
+            if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+            }
+        });
 
         RadioGroup density = findViewById(R.id.density);
         density.check(DENSITY_IDS[Math.max(0, Math.min(DENSITY_IDS.length - 1, Density.level(this)))]);
@@ -78,12 +105,14 @@ public final class MainActivity extends Activity implements DexController.Listen
     protected void onStart() {
         super.onStart();
         dex.addListener(this);
+        cast.addListener(this);
         refresh();
     }
 
     @Override
     protected void onStop() {
         dex.removeListener(this);
+        cast.removeListener(this);
         super.onStop();
     }
 
@@ -97,6 +126,11 @@ public final class MainActivity extends Activity implements DexController.Listen
 
     @Override
     public void onDexStateChanged(DexController.State state) {
+        refresh();
+    }
+
+    @Override
+    public void onCastStateChanged(CastController.State state) {
         refresh();
     }
 
@@ -131,10 +165,27 @@ public final class MainActivity extends Activity implements DexController.Listen
         if (dex.lastError() != null) {
             sb.append('\n').append(getString(R.string.status_error, describe(this, dex.lastError())));
         }
+        String device = cast.deviceName();
+        String castLine;
+        switch (cast.state()) {
+            case ON:
+                castLine = getString(R.string.cast_on, device);
+                break;
+            case CONNECTING:
+                castLine = getString(R.string.cast_connecting, device);
+                break;
+            default:
+                castLine = getString(R.string.cast_off);
+        }
+        sb.append('\n').append(getString(R.string.status_cast, castLine));
+        if (cast.lastError() != null) {
+            sb.append('\n').append(getString(R.string.status_error, describe(this, cast.lastError())));
+        }
         status.setText(sb);
         shizukuButton.setVisibility(granted ? View.GONE : View.VISIBLE);
         shizukuButton.setText(running ? R.string.button_grant_shizuku : R.string.button_open_shizuku);
         stopButton.setEnabled(dex.isActive());
+        castStopButton.setEnabled(cast.isActive());
     }
 
     private void onShizukuClicked() {
@@ -159,13 +210,13 @@ public final class MainActivity extends Activity implements DexController.Listen
         }
     }
 
-    private void requestTile() {
+    private void requestTile(Class<?> tile, int label, int icon, int exists) {
         StatusBarManager sbm = getSystemService(StatusBarManager.class);
-        sbm.requestAddTileService(new ComponentName(this, FdexTileService.class),
-                getString(R.string.tile_label), Icon.createWithResource(this, R.drawable.ic_tile),
+        sbm.requestAddTileService(new ComponentName(this, tile),
+                getString(label), Icon.createWithResource(this, icon),
                 getMainExecutor(), result -> {
                     if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                        Toast.makeText(this, R.string.toast_tile_exists, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, exists, Toast.LENGTH_SHORT).show();
                     }
                 });
     }
