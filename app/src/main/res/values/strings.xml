@@ -31,6 +31,8 @@
     <string name="cast_notif_text_dex">The TV shows DeX. Tap for the touchpad</string>
     <string name="notif_on_pc">DeX is on a computer</string>
     <string name="notif_text_pc">Tap to see who is connected, or to stop</string>
+    <string name="notif_on_car">DeX is in the car</string>
+    <string name="notif_text_car">Android Auto shows it on the car\'s screen</string>
     <string name="pc_channel_name">DeX on a computer</string>
     <string name="pc_channel_description">Shown while a computer can see or control DeX.</string>
     <string name="pc_ask_channel_name">Computer requests</string>
@@ -97,6 +99,9 @@
     <string name="hero_pc_title">DeX on %1$s</string>
     <string name="hero_pc_text">That computer sees DeX and controls it with its mouse and keyboard.</string>
     <string name="hero_pc_dropped_text">Connection lost. Waiting for the computer to come back…</string>
+    <string name="hero_status_car">In the car</string>
+    <string name="hero_car_title">DeX is in the car</string>
+    <string name="hero_car_text">Android Auto shows DeX on the car\'s screen. Tap there to click; a desktop icon opens on a second tap. Swipe to scroll the window in front; if it does not, tap the arrows button first.</string>
     <string name="the_tv">the TV</string>
     <string name="button_on_this_screen">On this screen</string>
     <string name="button_on_tv">On the TV</string>
@@ -157,6 +162,8 @@
     <string name="help_tv_text">Works with a Chromecast on the same Wi-Fi, and on this phone\'s own hotspot too, where Android\'s screen casting finds nothing.\n1. For the hotspot, turn it on and connect the Chromecast to it once, in the Google Home app.\n2. Tap On the TV. F-Dex finds the Chromecast, and the TV gets its own DeX desktop in full HD, with sound, while the phone stays a phone.\n3. With Shizuku, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with Separate DeX on the TV off, the TV shows the phone\'s screen instead.</string>
     <string name="help_pc_title">DeX on a computer</string>
     <string name="help_pc_text">Shows DeX in a computer\'s browser, controlled with its mouse and keyboard. Nothing to install on the computer.\n1. Have the computer on the same Wi-Fi as the phone, or on the phone\'s hotspot.\n2. Tap On a computer. The card shows an address and a PIN.\n3. Open the address in Chrome or Edge. The first time, the browser warns about the phone\'s certificate: choose Advanced, then Proceed.\n4. Type the PIN, then tap Allow on the phone.\nThe PIN is new every time. Only one computer at a time, and only one you allowed. Stop on the phone ends it.</string>
+    <string name="help_car_title">DeX in Android Auto</string>
+    <string name="help_car_text">Shows DeX on the car\'s screen, for trying it out while parked.\n1. Android Auto shows only apps from the Play Store, unless you turn on Unknown sources in its developer settings (tap its version 10 times to get them).\n2. Open F-Dex on the car\'s screen. DeX moves there.\n3. Tap to click; a desktop icon opens on a second tap (the first selects it), a taskbar icon on one. Swipe to scroll the window in front, or the one you tapped in; a quick swipe keeps going. If a swipe does nothing, tap the arrows button first. The desktop size setting sets how big DeX looks there.\n4. A text field brings up the phone\'s keyboard. The power icon on the car\'s screen, or Stop on the phone, ends DeX.</string>
     <string name="help_touchpad_title">The touchpad</string>
     <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
     <string name="help_trouble_title">If something goes wrong</string>
@@ -199,4 +206,15 @@
     <string name="shortcut_tv_long">DeX on the TV</string>
     <string name="shortcut_touchpad_short">Touchpad</string>
     <string name="shortcut_touchpad_long">Touchpad for the TV</string>
+
+    <!-- Android Auto (CarScreen) -->
+    <string name="car_show">Show DeX here</string>
+    <string name="car_starting">Starting DeX…</string>
+    <string name="car_starting_text">It shows on this screen in a moment.</string>
+    <string name="car_on_tv">DeX is on the TV</string>
+    <string name="car_on_pc">DeX is on a computer</string>
+    <string name="car_on_phone">DeX is on the phone</string>
+    <string name="car_off">DeX is off</string>
+    <string name="car_failed">DeX did not start</string>
+    <string name="car_show_text">Tap Show DeX here to bring it to this screen.</string>
 </resources>

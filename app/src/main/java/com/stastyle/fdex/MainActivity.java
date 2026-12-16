@@ -228,7 +228,7 @@ public final class MainActivity extends Activity
     // ---- The top card ----
 
     private void refreshHero(boolean granted) {
-        Hero.Mode mode = Hero.mode(dex.state(), dex.onTv(), cast.state(), pc.state(), pc.askingAbout() != null);
+        Hero.Mode mode = Hero.mode(dex.state(), dex.where(), cast.state(), pc.state(), pc.askingAbout() != null);
         String tv = castName();
         String pin = null;
         int dot;
@@ -289,6 +289,12 @@ public final class MainActivity extends Activity
                 heroStatus.setText(R.string.hero_status_pc_on);
                 heroTitle.setText(getString(R.string.hero_pc_title, pc.computer()));
                 heroText.setText(pc.connected() ? R.string.hero_pc_text : R.string.hero_pc_dropped_text);
+                break;
+            case DEX_ON_CAR:
+                dot = R.color.dot_on;
+                heroStatus.setText(R.string.hero_status_car);
+                heroTitle.setText(R.string.hero_car_title);
+                heroText.setText(R.string.hero_car_text);
                 break;
             default:
                 dot = R.color.dot_off;

@@ -52,4 +52,18 @@ final class Density {
     static int tvDpi(Context context) {
         return tvDpi(level(context));
     }
+
+    /**
+     * On the car's screen, per level: how tall the desktop is, in dp, along the screen's shorter
+     * side. Android Auto's own density is no guide here: at it the desktop looks tiny from the
+     * driver's seat. Large keeps windows above DeX's smallest (304 dp) with the taskbar under them.
+     */
+    static final int[] CAR_DP = {470, 410, 360, 540};
+
+    /** The density of DeX on a car's screen {@code width} x {@code height} pixels. */
+    static int carDpi(int width, int height, int level) {
+        if (level < 0 || level >= CAR_DP.length) level = DEFAULT_LEVEL;
+        int side = Math.min(width, height);
+        return Math.max(MIN_DPI, Math.round(side * 160f / CAR_DP[level]));
+    }
 }

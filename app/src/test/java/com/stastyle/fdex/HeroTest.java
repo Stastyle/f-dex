@@ -10,7 +10,8 @@ import org.junit.Test;
 public class HeroTest {
 
     private static Hero.Mode mode(DexController.State dex, boolean onTv, CastController.State cast) {
-        return Hero.mode(dex, onTv, cast, PcController.State.OFF, false);
+        return Hero.mode(dex, onTv ? DexController.Where.TV : DexController.Where.PHONE, cast,
+                PcController.State.OFF, false);
     }
 
     @Test
@@ -72,9 +73,9 @@ public class HeroTest {
     @Test
     public void aComputerComesFirst() {
         for (CastController.State cast : CastController.State.values()) {
-            assertEquals(Hero.Mode.PC_WAITING, Hero.mode(DexController.State.ON, false, cast, PcController.State.WAITING, false));
-            assertEquals(Hero.Mode.PC_ASKING, Hero.mode(DexController.State.OFF, false, cast, PcController.State.WAITING, true));
-            assertEquals(Hero.Mode.DEX_ON_PC, Hero.mode(DexController.State.CONNECTING, false, cast, PcController.State.ON, false));
+            assertEquals(Hero.Mode.PC_WAITING, Hero.mode(DexController.State.ON, DexController.Where.PHONE, cast, PcController.State.WAITING, false));
+            assertEquals(Hero.Mode.PC_ASKING, Hero.mode(DexController.State.OFF, DexController.Where.PHONE, cast, PcController.State.WAITING, true));
+            assertEquals(Hero.Mode.DEX_ON_PC, Hero.mode(DexController.State.CONNECTING, DexController.Where.PC, cast, PcController.State.ON, false));
         }
     }
 
@@ -106,6 +107,20 @@ public class HeroTest {
         assertEquals(Hero.Action.PC_ALLOW, Hero.primary(Hero.Mode.PC_ASKING));
         assertEquals(Hero.Action.PC_DENY, Hero.secondary(Hero.Mode.PC_ASKING));
         assertEquals(Hero.Action.STOP_PC, Hero.third(Hero.Mode.PC_ASKING));
+    }
+
+    @Test
+    public void dexInTheCarCanBeStopped() {
+        assertEquals(Hero.Mode.DEX_ON_CAR, Hero.mode(DexController.State.ON, DexController.Where.CAR,
+                CastController.State.OFF, PcController.State.OFF, false));
+        assertEquals(Hero.Mode.DEX_STARTING, Hero.mode(DexController.State.CONNECTING, DexController.Where.CAR,
+                CastController.State.OFF, PcController.State.OFF, false));
+        assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Action.STOP_DEX, Hero.secondary(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Action.NONE, Hero.third(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Action.NONE, Hero.link(Hero.Mode.DEX_ON_CAR));
+        assertFalse(Hero.casting(Hero.Mode.DEX_ON_CAR));
+        assertFalse(Hero.pc(Hero.Mode.DEX_ON_CAR));
     }
 
     @Test

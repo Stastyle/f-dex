@@ -6,7 +6,7 @@ Samsung DeX on the phone's own screen, from one quick-settings button. Built for
 
 F-Dex also casts to a Chromecast over the phone's own mobile hotspot, where Android's built-in screen cast refuses to work. The TV gets its own full-HD DeX desktop and the phone stays a phone, like Samsung's Wireless DeX.
 
-And F-Dex shows DeX in a computer's browser on the same network, controlled with the computer's mouse and keyboard, with nothing to install on the computer.
+And F-Dex shows DeX in a computer's browser on the same network, controlled with the computer's mouse and keyboard, with nothing to install on the computer. In the car, F-Dex shows DeX on the Android Auto screen.
 
 F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only gives it a screen to run on.
 
@@ -14,8 +14,8 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 |---|---|
 | Package | `com.stastyle.fdex` |
 | Min Android | 14 (API 34), Samsung One UI with DeX |
-| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku), wake lock (keeps the CPU and Wi-Fi awake while DeX is on a computer); Shizuku for the shell-level parts |
-| Entry point | The F-Dex app, its launcher shortcuts, or the quick-settings tiles "DeX" and "Cast" |
+| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku), wake lock (keeps the CPU and Wi-Fi awake while DeX is on a computer), Android Auto navigation templates and car screen surface (DeX on the car's screen); Shizuku for the shell-level parts |
+| Entry point | The F-Dex app, its launcher shortcuts, the quick-settings tiles "DeX" and "Cast", or F-Dex in Android Auto |
 | Logcat tag | `FDex` |
 
 ## Requirements
@@ -31,7 +31,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back.
 5. To end DeX, tap **Stop DeX**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
+The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV and in the car), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
 
@@ -66,6 +66,15 @@ The touchpad:
 
 Safety: it is off until you start it; the PIN is new every time and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
 
+### DeX in Android Auto
+
+1. Android Auto shows apps that do not come from Google Play only with its developer setting: in Android Auto's settings, tap the version 10 times, then in the menu's **Developer settings** turn on **Unknown sources**.
+2. Connect the phone to the car and open **F-Dex** in the car's app list. DeX starts and fills the car's screen. The desktop size setting on the phone sets how big it looks there (Normal is bigger than Android Auto's own density, which looks tiny from the driver's seat).
+3. Tap to click, swipe to scroll. A swipe scrolls the window in front, or the window you last tapped in, and a quick swipe keeps going a moment. An icon on the taskbar or in the apps list opens with one tap; an icon on the desktop takes a double tap (or a second tap: the first selects it). If a swipe does nothing, tap the arrows button on the right first.
+4. The power icon on the car's screen stops DeX. Another app on the car's screen leaves DeX running unseen; open F-Dex again to see it.
+
+This is for testing while parked: F-Dex does not limit itself while the car moves, so do not use it while driving.
+
 ## How it works
 
 - **FdexDisplayService** runs in the Shizuku shell process (`ShellContext` gives it a shell-identity context). It creates a trusted public virtual display with touch support and its own display group. DeX treats that display like an external monitor and starts its desktop (`SecondaryLauncher`) there.
@@ -93,6 +102,12 @@ DeX on a computer:
 - **PcSession** points the DeX display at a video encoder (the same low-latency H.264 settings as casting) at the browser window's size from **PcView**, sends the frames over the WebSocket through **PcLink** and **PcQueue** (late frames are dropped up to the next key frame, so the picture never lags behind), and lowers or raises the bit rate with **PcRate**. The page's mouse and wheel go to **TvPointer** (the virtual USB mouse), keys go through **PcKeys** (the browser's physical key codes to Android key codes, so DeX shortcuts work), and typed characters as text (so Hebrew works).
 - The page (`assets/pc`) decodes the H.264 with WebCodecs and draws it on a canvas, with no outside library. It keeps the computer's own cursor, sends input as small JSON messages, and reconnects by itself.
 
+DeX in Android Auto:
+
+- **CarService** is a Car App Library service in the navigation category, the only kind of Android Auto app that draws its own picture; it answers only Android Auto itself (Google's signed hosts).
+- **CarScreen** points the DeX display at the map surface Android Auto gives it, at the car screen's size and a density from **Density**, and shows only a small Stop icon and the pan button over it. Android Auto hands a navigation app gestures it has already made out, not touches; **CarGestures** turns them back into DeX input: a tap becomes a touch there, a swipe the mouse wheel over the window in front (the service reads the app windows on the display), a fling a wheel that slows down, and the zoom step of a double tap two quick touches. **CarLog** keeps what happened in `car.log` in the app's files.
+- When the surface goes (another app on the car's screen), **DexController** keeps the display alive with no surface, and gives it the new one when F-Dex comes back.
+
 Everything stays at the shell/ADB permission level: no root, no system app, no SELinux changes.
 
 ## Limitations
@@ -102,6 +117,7 @@ Everything stays at the shell/ADB permission level: no root, no system app, no S
 - Casting is a fixed 1920x1080. When the TV mirrors the phone (no Shizuku, or DeX on the TV turned off), the phone screen is letterboxed. Apps that block screen capture (some video apps) show black.
 - The phone keyboard types English and Hebrew letters, digits and symbols, but not emoji.
 - DeX on a computer needs a browser with WebCodecs over HTTPS (Chrome or Edge; Firefox and Safari are not tested), and the computer on the phone's own Wi-Fi or hotspot subnet. It has no sound yet, and the browser warns about the phone's certificate the first time.
+- DeX in Android Auto: Android Auto passes only taps, swipes and zoom steps, so there is no long press, right click or drag there, and the keyboard opens on the phone. It has no driving lock; it is for testing while parked.
 - If the shell-side service cannot capture the sound, F-Dex keeps the screen capture for it, and the pointer then does not show on the TV while an app with privacy-sensitive content (for example Google Messages) is open on the DeX desktop. It still moves and clicks; minimise or close that app to see it again.
 
 ## Build
