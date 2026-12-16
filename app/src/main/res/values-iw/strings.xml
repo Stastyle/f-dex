@@ -14,6 +14,8 @@
     <string name="notif_on">DeX פועל</string>
     <string name="notif_connecting">מפעיל את DeX…</string>
     <string name="notif_text">הקש כדי לחזור לשולחן העבודה</string>
+    <string name="notif_on_tv">DeX מוצג בטלוויזיה</string>
+    <string name="notif_text_tv">הקש כדי להשתמש בטלפון כמשטח מגע</string>
     <string name="action_stop">עצור</string>
 
     <string name="toast_failed">DeX לא הופעל: %1$s</string>
@@ -53,6 +55,7 @@
     <string name="cast_notif_on">משדר אל %1$s</string>
     <string name="cast_notif_connecting">מתחבר אל %1$s…</string>
     <string name="cast_notif_text">הטלוויזיה מציגה את מסך הטלפון</string>
+    <string name="cast_notif_text_dex">הטלוויזיה מציגה DeX. הקש למשטח המגע</string>
     <string name="cast_searching">מחפש Chromecast…</string>
     <string name="cast_none_title">לא נמצא Chromecast</string>
     <string name="cast_none_text">ודא שה-Chromecast דולק ומחובר לנקודה החמה של הטלפון או לאותה רשת Wi-Fi, וחפש שוב.</string>
@@ -71,13 +74,21 @@
     <string name="button_add_cast_tile">הוסף את כפתור השידור להגדרות המהירות</string>
     <string name="toast_cast_tile_exists">כפתור השידור כבר נמצא בהגדרות המהירות.</string>
     <string name="cast_audio">השמע את הצליל בטלוויזיה</string>
-    <string name="cast_help">עובד גם דרך הנקודה החמה של הטלפון, שם שידור המסך של אנדרואיד לא מוצא כלום:\n1. הפעל נקודה חמה וחבר אליה את ה-Chromecast (פעם אחת, באפליקציית Google Home).\n2. הקש על שידור. F-Dex מוצא את ה-Chromecast והטלוויזיה מציגה את מסך הטלפון, כולל צליל.\n3. כש-Shizuku פועל, אנדרואיד מבקש אישור לצילום המסך רק בפעם הראשונה.\nאפליקציות שחוסמות צילום מסך (חלק מאפליקציות הווידאו עם DRM) יוצגו בשחור בטלוויזיה.</string>
+    <string name="cast_dex">הצג DeX בטלוויזיה (הטלפון נשאר פנוי)</string>
+    <string name="cast_help">עובד גם דרך הנקודה החמה של הטלפון, שם שידור המסך של אנדרואיד לא מוצא כלום:\n1. הפעל נקודה חמה וחבר אליה את ה-Chromecast (פעם אחת, באפליקציית Google Home).\n2. הקש על שידור. F-Dex מוצא את ה-Chromecast והטלוויזיה מקבלת שולחן עבודה DeX משלה ב-Full HD, כולל צליל, והטלפון נשאר טלפון. הקש על ההתראה כדי להשתמש בטלפון כמשטח מגע.\n3. כש-Shizuku פועל, אנדרואיד מבקש אישור לצילום המסך רק בפעם הראשונה.\nבלי Shizuku, או כש\"הצג DeX בטלוויזיה\" כבוי, הטלוויזיה מציגה את מסך הטלפון. אפליקציות שחוסמות צילום מסך (חלק מאפליקציות הווידאו עם DRM) יוצגו בשחור בטלוויזיה.</string>
     <string name="error_cast_connect_failed">לא ניתן להתחבר ל-Chromecast.</string>
     <string name="error_cast_launch_failed">ה-Chromecast לא הפעיל שיקוף מסך.</string>
     <string name="error_cast_rejected">ה-Chromecast דחה את שידור הווידאו.</string>
     <string name="error_cast_ended_by_tv">השידור נעצר מהטלוויזיה.</string>
     <string name="error_cast_connection_lost">החיבור ל-Chromecast נותק.</string>
     <string name="error_cast_no_projection">צילום המסך לא אושר.</string>
+    <string name="error_cast_dex_ended">DeX נעצר, ולכן השידור הסתיים.</string>
+
+    <string name="touchpad_label">משטח מגע</string>
+    <string name="touchpad_hint">הזז באצבע אחת והקש ללחיצה. שתי אצבעות: הקשה ללחיצה ימנית, גרירה לגלילה. לחיצה ארוכה לגרירה.</string>
+    <string name="touchpad_back">חזור</string>
+    <string name="touchpad_keyboard">מקלדת</string>
+    <string name="touchpad_cannot_type">מכאן אפשר להקליד רק אותיות באנגלית, ספרות וסימנים. לעברית השתמש במקלדת של DeX בטלוויזיה.</string>
 
     <string name="version">גרסה %1$s</string>
 </resources>

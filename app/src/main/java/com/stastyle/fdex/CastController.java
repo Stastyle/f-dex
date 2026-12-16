@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.quicksettings.TileService;
 import android.util.Log;
+import android.view.Surface;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -24,14 +25,19 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Casting the phone screen to a Chromecast by its IP address, so it works over the phone's own
- * hotspot (where Android's Cast discovery finds nothing). A session is the Cast Streaming
- * mirroring protocol, sender side: Cast v2 control channel, launch the mirroring receiver app,
- * OFFER / ANSWER, then encrypted RTP over UDP.
+ * Casting to a Chromecast by its IP address, so it works over the phone's own hotspot (where
+ * Android's Cast discovery finds nothing). A session is the Cast Streaming mirroring protocol,
+ * sender side: Cast v2 control channel, launch the mirroring receiver app, OFFER / ANSWER, then
+ * encrypted RTP over UDP.
+ *
+ * <p>The TV gets its own DeX desktop at 1920 x 1080, drawn straight into the video encoder, and
+ * the phone stays a phone (like Samsung's Wireless DeX); without Shizuku, or with DeX turned off
+ * for casting, the TV mirrors the phone's screen instead.
  *
  * <p>State and listener callbacks are on the main thread; each session connects on its own
  * thread and closes on another.
@@ -46,7 +52,14 @@ final class CastController {
 
     /** Chrome's audio + video mirroring receiver, then Android's screen mirroring receiver. */
     static final String[] APP_IDS = {"0F5096E8", "674A0243"};
-    static final int TARGET_DELAY_MS = 400;
+    /**
+     * How long after capture the TV shows a frame. Chrome's 400 ms is made for the internet; a
+     * phone's own hotspot or the same Wi-Fi is a few ms away, and this still leaves time for a
+     * resend.
+     */
+    static final int TARGET_DELAY_MS = 150;
+    /** Binding the Shizuku service and starting DeX, when it is not running yet. */
+    private static final long DEX_WAIT_MS = 20_000;
     private static final int CONNECT_TIMEOUT_MS = 5000;
     /** Launching the receiver app can take several seconds on an idle TV. */
     private static final long REPLY_TIMEOUT_MS = 15_000;
@@ -59,11 +72,13 @@ final class CastController {
     static final String ENDED_BY_TV = "cast_ended_by_tv";
     static final String CONNECTION_LOST = "cast_connection_lost";
     static final String NO_PROJECTION = "cast_no_projection";
+    static final String DEX_ENDED = "cast_dex_ended";
 
     static final String PREFS = "cast";
     static final String PREF_HOST = "host";
     static final String PREF_NAME = "name";
     static final String PREF_AUDIO = "audio";
+    static final String PREF_DEX = "dex";
 
     private static final String TAG = FdexDisplayService.TAG;
 
@@ -95,6 +110,11 @@ final class CastController {
     static boolean audioWanted(Context c) {
         return prefs(c).getBoolean(PREF_AUDIO, true)
                 && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** DeX goes to the TV when the user wants it and Shizuku can do it without asking. */
+    static boolean dexWanted(Context c) {
+        return prefs(c).getBoolean(PREF_DEX, true) && ShizukuLink.granted();
     }
 
     State state() {
@@ -132,7 +152,7 @@ final class CastController {
         }
         lastError = null;
         deviceName = name;
-        Session s = new Session(projection, host, audioWanted(app));
+        Session s = new Session(projection, host, audioWanted(app), dexWanted(app));
         session = s;
         setState(State.CONNECTING);
         new Thread(s::run, "fdex-cast-connect").start();
@@ -244,6 +264,8 @@ final class CastController {
         final MediaProjection projection;
         final String host;
         final boolean wantAudio;
+        final boolean wantDex;
+        private final DexController dex = DexController.get(app);
         private final SecureRandom rnd = new SecureRandom();
         private final AtomicInteger requestIds = new AtomicInteger(1);
         private final Map<Integer, CompletableFuture<JSONObject>> requests = new ConcurrentHashMap<>();
@@ -257,6 +279,10 @@ final class CastController {
                 });
             }
         };
+        /** DeX left the TV (stopped from its tile, or Shizuku went away): the cast ends with it. */
+        private final DexController.Listener dexListener = state -> {
+            if (!dex.onTv()) failed(this, DEX_ENDED);
+        };
         private boolean closed;
         private CastChannel channel;
         private volatile String transportId;
@@ -266,10 +292,15 @@ final class CastController {
         private AudioCapture audio;
         private RtpSender videoSender;
 
-        Session(MediaProjection projection, String host, boolean wantAudio) {
+        Session(MediaProjection projection, String host, boolean wantAudio, boolean wantDex) {
             this.projection = projection;
             this.host = host;
             this.wantAudio = wantAudio;
+            this.wantDex = wantDex;
+        }
+
+        private synchronized boolean isClosed() {
+            return closed;
         }
 
         void run() {
@@ -390,7 +421,7 @@ final class CastController {
                 as.setReceiverSsrc(audioReceiverSsrc);
                 st.add(as);
             }
-            VideoCapture vc = new VideoCapture(projection, vs, videoOffer.codec,
+            VideoCapture vc = new VideoCapture(vs, videoOffer.codec,
                     reason -> main.post(() -> failed(this, reason)));
             synchronized (this) {
                 if (closed) {
@@ -402,15 +433,60 @@ final class CastController {
                 video = vc;
             }
             st.start();
-            vc.start(app.getResources().getDisplayMetrics().densityDpi);
+            Surface input = vc.start();
+            boolean onTv = wantDex && showDex(input);
+            if (isClosed()) throw new CastException(CONNECTION_LOST);
+            if (!onTv) vc.mirror(projection, app.getResources().getDisplayMetrics().densityDpi);
             if (as != null) {
                 audio.start(as);
             } else if (audio != null) {
                 audio.stop();  // offered but not taken
             }
-            Log.i(TAG, "streaming video " + videoOffer.codec + (as != null ? " + opus audio" : " without sound")
-                    + " to " + host + ":" + answer.getInt("udpPort"));
+            Log.i(TAG, "streaming " + (onTv ? "DeX" : "the phone screen") + " as " + videoOffer.codec
+                    + (as != null ? " + opus audio" : " without sound") + " to " + host + ":" + answer.getInt("udpPort"));
             return true;
+        }
+
+        /** Puts DeX on the TV, drawing into the encoder's {@code input}; false to mirror the phone instead. */
+        private boolean showDex(Surface input) {
+            CompletableFuture<Integer> shown = new CompletableFuture<>();
+            main.post(() -> dex.showOnTv(input, VideoCapture.WIDTH, VideoCapture.HEIGHT, Density.tvDpi(app))
+                    .whenComplete((id, e) -> shown.complete(id == null ? -1 : id)));
+            int id;
+            try {
+                id = shown.get(DEX_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (Exception e) {
+                id = -1;
+            }
+            if (id < 0) {
+                Log.w(TAG, "DeX did not come up on the TV; mirroring the phone instead");
+                main.post(() -> dex.leaveTv(input, () -> { }));
+                return false;
+            }
+            Log.i(TAG, "DeX on the TV, display " + id);
+            main.post(() -> {
+                if (isClosed()) return;  // close() takes DeX back
+                if (dex.onTv()) {
+                    dex.addListener(dexListener);
+                } else {
+                    failed(this, DEX_ENDED);
+                }
+            });
+            return true;
+        }
+
+        /** Takes DeX off the encoder before the encoder goes (waits up to 2 s). */
+        private void leaveDex(Surface input) {
+            CountDownLatch done = new CountDownLatch(1);
+            main.post(() -> {
+                dex.removeListener(dexListener);
+                dex.leaveTv(input, done::countDown);
+            });
+            try {
+                done.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         private void keyFrameNeeded(RtpSender s) {
@@ -472,7 +548,11 @@ final class CastController {
             for (CompletableFuture<JSONObject> f : requests.values()) f.cancel(true);
             for (CompletableFuture<JSONObject> f : offers.values()) f.cancel(true);
             if (audio != null) audio.stop();
-            if (video != null) video.stop();
+            if (video != null) {
+                Surface input = video.input();
+                if (input != null) leaveDex(input);
+                video.stop();
+            }
             if (streamer != null) streamer.close();
             if (ch != null) {
                 try {

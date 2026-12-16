@@ -75,6 +75,8 @@ final class RtpSender {
 
     // Counters for the periodic log line.
     long statFrames, statDropped, statResent, statNacks, statPli;
+    /** The playout delay the receiver last reported, in ms. */
+    int statPlayoutDelayMs;
 
     private static final class Frame {
         final byte[][] packets;
@@ -223,7 +225,7 @@ final class RtpSender {
         if (in.remaining() < 8 || in.getInt() != CAST) return false;
         int newCheckpoint = expandAtOrBelow(lastFrameId, in.get() & 0xFF);
         int losses = in.get() & 0xFF;
-        in.getShort();  // the receiver's current playout delay
+        statPlayoutDelayMs = in.getShort() & 0xFFFF;
         if (newCheckpoint < checkpoint) return false;  // stale
         checkpoint = newCheckpoint;
         history.headMap(checkpoint, true).clear();

@@ -49,6 +49,7 @@ public final class MainActivity extends Activity implements DexController.Listen
         if (reason.startsWith(CastController.ENDED_BY_TV)) return c.getString(R.string.error_cast_ended_by_tv);
         if (reason.startsWith(CastController.CONNECTION_LOST)) return c.getString(R.string.error_cast_connection_lost);
         if (reason.startsWith(CastController.NO_PROJECTION)) return c.getString(R.string.error_cast_no_projection);
+        if (reason.startsWith(CastController.DEX_ENDED)) return c.getString(R.string.error_cast_dex_ended);
         return reason;
     }
 
@@ -82,6 +83,11 @@ public final class MainActivity extends Activity implements DexController.Listen
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             }
         });
+
+        CheckBox castDex = findViewById(R.id.cast_dex);
+        castDex.setChecked(CastController.prefs(this).getBoolean(CastController.PREF_DEX, true));
+        castDex.setOnCheckedChangeListener((b, on) ->
+                CastController.prefs(this).edit().putBoolean(CastController.PREF_DEX, on).apply());
 
         RadioGroup density = findViewById(R.id.density);
         density.check(DENSITY_IDS[Math.max(0, Math.min(DENSITY_IDS.length - 1, Density.level(this)))]);
@@ -134,18 +140,9 @@ public final class MainActivity extends Activity implements DexController.Listen
         refresh();
     }
 
-    private boolean shizukuGranted() {
-        try {
-            return ShizukuLink.binderReady() && !Shizuku.isPreV11()
-                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
     private void refresh() {
         boolean running = ShizukuLink.binderReady();
-        boolean granted = shizukuGranted();
+        boolean granted = ShizukuLink.granted();
         String shizuku = getString(!running ? R.string.shizuku_down
                 : granted ? R.string.shizuku_ready : R.string.shizuku_needs_permission);
         String dexLine;

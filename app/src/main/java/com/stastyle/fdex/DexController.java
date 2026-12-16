@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,18 +19,26 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The app-side state of the DeX display, shared by the activity, the tile and the foreground
- * service. Binder calls that touch the display run in order on one worker thread; state changes
- * and listener callbacks happen on the main thread.
+ * The app-side state of the DeX display, shared by the activity, the tile, the foreground
+ * service and casting. Binder calls that touch the display run in order on one worker thread;
+ * state changes and listener callbacks happen on the main thread.
+ *
+ * <p>The display draws into the activity's surface on the phone, or into the cast's video
+ * encoder while DeX is on the TV; the TV wins while it lasts.
  */
 final class DexController {
 
     enum State { OFF, CONNECTING, ON }
 
     interface Listener {
+        /** Also called when DeX moves between the phone and the TV. */
         void onDexStateChanged(State state);
     }
 
+    /** A surface for the display to draw into, at its size and density. */
+    private record Sink(Surface surface, int width, int height, int dpi) {}
+
+    private static final Sink NOWHERE = new Sink(null, 0, 0, 0);
     private static final String TAG = FdexDisplayService.TAG;
 
     @SuppressLint("StaticFieldLeak") // holds the application context only
@@ -50,9 +59,16 @@ final class DexController {
     private IFdexDisplay link;
     private int displayId = -1;
     private String lastError;
-    /** Where the display should draw; null while the activity is not on screen. */
-    private Surface surface;
-    private int width, height, dpi;
+    /** The activity's surface; NOWHERE while the activity is not on screen. */
+    private Sink screen = NOWHERE;
+    /** The cast's video encoder while DeX is on the TV; null otherwise. */
+    private Sink tv;
+    /** DeX was started for the TV, so it ends when the cast does. */
+    private boolean forTv;
+    /** The pending {@link #showOnTv} result while the display starts. */
+    private CompletableFuture<Integer> tvShown;
+    /** The touchpad's pointer while DeX is on the TV. */
+    private TvPointer pointer;
 
     private DexController(Context app) {
         this.app = app;
@@ -67,8 +83,18 @@ final class DexController {
         return state != State.OFF;
     }
 
+    /** True while the desktop is shown on the TV instead of the phone. */
+    boolean onTv() {
+        return tv != null;
+    }
+
     int displayId() {
         return displayId;
+    }
+
+    /** The pointer the touchpad drives while DeX is on the TV; null otherwise. */
+    TvPointer pointer() {
+        return pointer;
     }
 
     /** Why the last start failed or the display went away; null if it did not. */
@@ -84,15 +110,17 @@ final class DexController {
         listeners.remove(l);
     }
 
+    private Sink sink() {
+        return tv != null ? tv : screen;
+    }
+
     /** The activity's surface is ready (or changed size): connect, create or re-attach the display. */
     void attach(Surface s, int w, int h, int density) {
-        surface = s;
-        width = w;
-        height = h;
-        dpi = density;
+        screen = new Sink(s, w, h, density);
+        if (tv != null) return; // the TV has the display; the activity hands over to the touchpad
         switch (state) {
             case ON:
-                pushSurface(link, s, w, h, density);
+                push(link, screen);
                 break;
             case CONNECTING:
                 break; // the pending start picks up the latest surface
@@ -104,23 +132,78 @@ final class DexController {
 
     /** The activity's surface is going away: detach before it is destroyed (waits briefly). */
     void detach() {
-        surface = null;
-        if (state != State.ON || link == null) return;
+        screen = NOWHERE;
+        if (tv != null || state != State.ON || link == null) return;
         try {
-            pushSurface(link, null, 0, 0, 0).get(1, TimeUnit.SECONDS);
+            push(link, NOWHERE).get(1, TimeUnit.SECONDS);
         } catch (Exception e) {
             Log.w(TAG, "detach wait: " + e);
         }
     }
 
-    private Future<?> pushSurface(IFdexDisplay l, Surface s, int w, int h, int density) {
+    private Future<?> push(IFdexDisplay l, Sink to) {
         return worker.submit(() -> {
             try {
-                l.setSurface(s, w, h, density);
+                l.setSurface(to.surface(), to.width(), to.height(), to.dpi());
             } catch (Exception e) {
                 Log.w(TAG, "setSurface failed: " + e);
             }
         });
+    }
+
+    /**
+     * Moves DeX to the TV (starting it if needed): the display draws into the cast's video
+     * encoder at {@code w} x {@code h}, and the phone's screen is the phone's again. Completes
+     * with the display id once the display draws there, or -1 if DeX did not start.
+     */
+    CompletableFuture<Integer> showOnTv(Surface s, int w, int h, int density) {
+        if (tvShown != null) tvShown.complete(-1);
+        tvShown = null;
+        tv = new Sink(s, w, h, density);
+        CompletableFuture<Integer> shown = new CompletableFuture<>();
+        switch (state) {
+            case ON:
+                push(link, tv);
+                int id = displayId;
+                worker.execute(() -> shown.complete(id));
+                showPointer();
+                notifyListeners();
+                break;
+            case CONNECTING:
+                tvShown = shown;
+                notifyListeners();
+                break;
+            case OFF:
+                forTv = true;
+                tvShown = shown;
+                connect();
+                break;
+        }
+        return shown;
+    }
+
+    /**
+     * The cast that showed DeX on {@code s} is over: DeX ends too if the cast started it, or goes
+     * on off screen (the notification brings it back to the phone). {@code done} runs on the
+     * worker once the display has let go of {@code s}, so the encoder can be released.
+     */
+    void leaveTv(Surface s, Runnable done) {
+        if (tv == null || tv.surface() != s) {
+            done.run();
+            return;
+        }
+        Log.i(TAG, "DeX leaves the TV");
+        hidePointer();
+        tv = null;
+        if (tvShown != null) tvShown.complete(-1);
+        tvShown = null;
+        if (forTv) {
+            stop();
+        } else {
+            if (state == State.ON && link != null) push(link, screen);
+            notifyListeners();
+        }
+        worker.execute(done);
     }
 
     /** Releases the display (its windows move to the phone screen) and ends the session. */
@@ -154,7 +237,13 @@ final class DexController {
     private void connect() {
         lastError = null;
         setState(State.CONNECTING);
-        FdexService.start(app);
+        try {
+            FdexService.start(app);
+        } catch (IllegalStateException e) {
+            // Started from the background for a cast: the cast's own foreground service keeps
+            // the process alive instead.
+            Log.w(TAG, "no DeX notification: " + e);
+        }
         shizuku.whenBinderReady(err -> {
             if (err != null) {
                 fail(err);
@@ -178,13 +267,12 @@ final class DexController {
             return;
         }
         link = l;
-        Surface s = surface;
-        int w = width, h = height, density = dpi;
+        Sink to = sink();
         worker.execute(() -> {
             int id;
             String err;
             try {
-                id = l.start(s, w, h, density);
+                id = l.start(to.surface(), to.width(), to.height(), to.dpi());
                 err = id < 0 ? "start_failed: " + l.lastError() : null;
             } catch (Exception e) {
                 id = -1;
@@ -192,22 +280,27 @@ final class DexController {
             }
             final int result = id;
             final String reason = err;
-            main.post(() -> started(l, result, reason, s, w, h, density));
+            main.post(() -> started(l, result, reason, to));
         });
     }
 
-    private void started(IFdexDisplay l, int id, String reason, Surface s, int w, int h, int density) {
+    private void started(IFdexDisplay l, int id, String reason, Sink drawn) {
         if (link != l || state != State.CONNECTING) return;
         if (reason != null) {
             fail(reason);
             return;
         }
         displayId = id;
-        Log.i(TAG, "DeX display on, id=" + id);
+        Log.i(TAG, "DeX display on, id=" + id + (tv != null ? " (TV)" : ""));
+        showPointer();
         setState(State.ON);
         // The surface may have changed (or gone) while start was in flight.
-        if (surface != s || width != w || height != h || dpi != density) {
-            pushSurface(l, surface, width, height, dpi);
+        Sink now = sink();
+        if (!now.equals(drawn)) push(l, now);
+        if (tvShown != null) {
+            CompletableFuture<Integer> shown = tvShown;
+            tvShown = null;
+            worker.execute(() -> shown.complete(id));
         }
     }
 
@@ -225,7 +318,12 @@ final class DexController {
     private void end() {
         IFdexDisplay l = link;
         link = null;
+        hidePointer();
         displayId = -1;
+        tv = null;
+        forTv = false;
+        if (tvShown != null) tvShown.complete(-1);
+        tvShown = null;
         if (l != null) {
             worker.execute(() -> {
                 try {
@@ -239,9 +337,24 @@ final class DexController {
         setState(State.OFF);
     }
 
+    private void showPointer() {
+        if (tv == null || pointer != null) return;
+        pointer = new TvPointer(app, this, displayId, tv.width(), tv.height());
+        pointer.show();
+    }
+
+    private void hidePointer() {
+        if (pointer != null) pointer.hide();
+        pointer = null;
+    }
+
     private void setState(State s) {
         state = s;
-        for (Listener l : listeners) l.onDexStateChanged(s);
+        notifyListeners();
         TileService.requestListeningState(app, new ComponentName(app, FdexTileService.class));
+    }
+
+    private void notifyListeners() {
+        for (Listener l : listeners) l.onDexStateChanged(state);
     }
 }

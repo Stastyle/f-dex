@@ -14,6 +14,8 @@
     <string name="notif_on">DeX is running</string>
     <string name="notif_connecting">Starting DeX…</string>
     <string name="notif_text">Tap to return to the desktop</string>
+    <string name="notif_on_tv">DeX is on the TV</string>
+    <string name="notif_text_tv">Tap to use the phone as a touchpad</string>
     <string name="action_stop">Stop</string>
 
     <string name="toast_failed">DeX did not start: %1$s</string>
@@ -53,6 +55,7 @@
     <string name="cast_notif_on">Casting to %1$s</string>
     <string name="cast_notif_connecting">Connecting to %1$s…</string>
     <string name="cast_notif_text">The TV shows this phone\'s screen</string>
+    <string name="cast_notif_text_dex">The TV shows DeX. Tap for the touchpad</string>
     <string name="cast_searching">Looking for a Chromecast…</string>
     <string name="cast_none_title">No Chromecast found</string>
     <string name="cast_none_text">Make sure the Chromecast is on and connected to this phone\'s hotspot or to the same Wi-Fi, then search again.</string>
@@ -71,13 +74,21 @@
     <string name="button_add_cast_tile">Add the Cast button to quick settings</string>
     <string name="toast_cast_tile_exists">The Cast button is already in quick settings.</string>
     <string name="cast_audio">Play the sound on the TV</string>
-    <string name="cast_help">Works over the phone\'s own hotspot too, where Android\'s screen casting finds nothing:\n1. Turn the hotspot on and connect the Chromecast to it (once, in the Google Home app).\n2. Tap Cast. F-Dex finds the Chromecast and the TV shows the phone\'s screen, sound included.\n3. With Shizuku running, Android asks to allow screen capture only the first time.\nApps that block screen capture (some with DRM video) show black on the TV.</string>
+    <string name="cast_dex">Show DeX on the TV (the phone stays free)</string>
+    <string name="cast_help">Works over the phone\'s own hotspot too, where Android\'s screen casting finds nothing:\n1. Turn the hotspot on and connect the Chromecast to it (once, in the Google Home app).\n2. Tap Cast. F-Dex finds the Chromecast and the TV gets its own DeX desktop at full HD, sound included, while the phone stays a phone. Tap the notification to use the phone as a touchpad.\n3. With Shizuku running, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with \"Show DeX on the TV\" off, the TV shows the phone\'s screen instead. Apps that block screen capture (some with DRM video) show black on the TV.</string>
     <string name="error_cast_connect_failed">Could not reach the Chromecast.</string>
     <string name="error_cast_launch_failed">The Chromecast did not start screen mirroring.</string>
     <string name="error_cast_rejected">The Chromecast refused the video stream.</string>
     <string name="error_cast_ended_by_tv">Casting was stopped on the TV.</string>
     <string name="error_cast_connection_lost">Lost the connection to the Chromecast.</string>
     <string name="error_cast_no_projection">Screen capture was not allowed.</string>
+    <string name="error_cast_dex_ended">DeX was stopped, so casting ended.</string>
+
+    <string name="touchpad_label">Touchpad</string>
+    <string name="touchpad_hint">Move with one finger and tap to click. Two fingers: tap for a right click, drag to scroll. Touch and hold to drag.</string>
+    <string name="touchpad_back">Back</string>
+    <string name="touchpad_keyboard">Keyboard</string>
+    <string name="touchpad_cannot_type">Only English letters, digits and symbols can be typed from here. For Hebrew, use the DeX keyboard on the TV.</string>
 
     <string name="version">Version %1$s</string>
 </resources>

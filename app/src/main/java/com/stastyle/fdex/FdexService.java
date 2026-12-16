@@ -13,7 +13,8 @@ import android.os.IBinder;
 
 /**
  * Keeps the app process (and with it the DeX display) alive while the user is on the phone's own
- * apps, and shows the ongoing notification: tap to return to DeX, "Stop" to end it.
+ * apps, and shows the ongoing notification: tap to return to DeX (or, while DeX is on the TV, to
+ * open the touchpad), "Stop" to end it.
  */
 public final class FdexService extends Service implements DexController.Listener {
 
@@ -68,13 +69,16 @@ public final class FdexService extends Service implements DexController.Listener
 
     private Notification notification() {
         boolean on = dex.state() == DexController.State.ON;
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, DexActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        boolean tv = dex.onTv();
+        PendingIntent open = PendingIntent.getActivity(this, tv ? 1 : 0,
+                tv ? TouchpadActivity.intent(this)
+                        : new Intent(this, DexActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
+        int title = !on ? R.string.notif_connecting : tv ? R.string.notif_on_tv : R.string.notif_on;
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_fdex)
-                .setContentTitle(getString(on ? R.string.notif_on : R.string.notif_connecting))
-                .setContentText(getString(R.string.notif_text))
+                .setContentTitle(getString(title))
+                .setContentText(getString(tv ? R.string.notif_text_tv : R.string.notif_text))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

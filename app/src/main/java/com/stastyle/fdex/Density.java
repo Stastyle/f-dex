@@ -9,6 +9,8 @@ import android.content.Context;
 final class Density {
 
     static final float[] FACTORS = {0.65f, 0.762f, 0.9f};
+    /** On a 1080p TV, per level: Normal (tvdpi) gives a 1442 x 811 dp desktop. */
+    static final int[] TV_DPI = {160, 213, 266};
     static final int DEFAULT_LEVEL = 1;
     private static final int MIN_DPI = 120;
     private static final String PREFS = "fdex";
@@ -33,5 +35,14 @@ final class Density {
     /** The density to give the DeX display, for the screen {@code context} is shown on. */
     static int dpi(Context context) {
         return dpi(context.getResources().getConfiguration().densityDpi, level(context));
+    }
+
+    static int tvDpi(int level) {
+        return TV_DPI[level < 0 || level >= TV_DPI.length ? DEFAULT_LEVEL : level];
+    }
+
+    /** The density of DeX on the TV while casting. */
+    static int tvDpi(Context context) {
+        return tvDpi(level(context));
     }
 }

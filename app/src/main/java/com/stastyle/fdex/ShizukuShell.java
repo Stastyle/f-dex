@@ -4,6 +4,7 @@ import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Process;
+import android.provider.Settings;
 import android.util.Log;
 
 import java.lang.reflect.Method;
@@ -59,5 +60,14 @@ final class ShizukuShell {
     static void allowProjection(Context c) {
         if (projectionAllowed(c)) return;
         run("appops", "set", c.getPackageName(), "PROJECT_MEDIA", "allow");
+    }
+
+    /**
+     * Lets F-Dex draw the touchpad's pointer over DeX on the TV ("display over other apps"),
+     * without sending the user to Settings. Needs Shizuku; blocking.
+     */
+    static void allowOverlay(Context c) {
+        if (Settings.canDrawOverlays(c)) return;
+        run("appops", "set", c.getPackageName(), "SYSTEM_ALERT_WINDOW", "allow");
     }
 }

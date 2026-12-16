@@ -66,6 +66,16 @@ final class ShizukuLink {
         }
     }
 
+    /** True if Shizuku is running and F-Dex is allowed in it, so nothing needs asking. */
+    static boolean granted() {
+        try {
+            return binderReady() && !Shizuku.isPreV11()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /**
      * Waits briefly for the Shizuku binder (it arrives asynchronously after process start), then
      * calls {@code done} with null if Shizuku is usable, else with {@link #UNAVAILABLE}.

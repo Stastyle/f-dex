@@ -2,6 +2,15 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.02.02
+
+- Casting gives the TV its own DeX desktop at 1920x1080, sharp and full screen, while the phone goes back to its normal screen (like Wireless DeX). If DeX was open on the phone, it moves to the TV.
+- The phone becomes a touchpad and keyboard for DeX on the TV: tap the notification. One finger moves and taps, two fingers scroll and right-click, touch and hold drags. A pointer shows on the TV.
+- Lower delay between the phone and the TV: low-latency encoder settings and a 150 ms playout delay (was 400 ms).
+- New setting "Show DeX on the TV (the phone stays free)"; turned off, or without Shizuku, casting mirrors the phone screen as before.
+- New permission: display over other apps, for the pointer on the TV (F-Dex grants it through Shizuku).
+- Known limit: the phone keyboard types English letters, digits and symbols only; use the DeX keyboard on the TV for Hebrew.
+
 ## v1.02.01
 
 - Cast the phone screen to a Chromecast over the phone's own mobile hotspot (Android's built-in cast needs the hotspot off).
