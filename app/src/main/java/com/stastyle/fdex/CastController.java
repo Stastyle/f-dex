@@ -445,7 +445,7 @@ final class CastController {
                     }
                     if (pcm != null) audio.useShellSound(pcm);
                 }
-                audio.start(as);
+                audio.start(as::sendFrame);
             } else if (audio != null) {
                 audio.stop();  // offered but not taken
             }

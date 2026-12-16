@@ -63,6 +63,46 @@ public class PcQueueTest {
     }
 
     @Test
+    public void soundGoesWhileVideoIsDropped() throws InterruptedException {
+        PcQueue q = new PcQueue(100, 1);
+        assertTrue(q.frame(PREFIX, new byte[10], 10, true));
+        assertFalse(q.frame(PREFIX, new byte[10], 10, false));
+        assertTrue(q.sound(PREFIX, new byte[]{7}, 1));
+        assertTrue(q.take(10).video());
+        PcQueue.Item s = q.take(10);
+        assertTrue(s.sound());
+        assertFalse(s.video());
+        assertEquals(7, s.data()[0]);
+        assertTrue(q.dropping());  // sound does not end the wait for a key frame
+    }
+
+    @Test
+    public void soundIsDroppedOnceTooMuchWaits() throws InterruptedException {
+        PcQueue q = new PcQueue(100, 4);
+        for (int i = 0; i < PcQueue.MAX_SOUND; i++) assertTrue(q.sound(PREFIX, new byte[1], 1));
+        assertFalse(q.sound(PREFIX, new byte[1], 1));
+        q.take(10);
+        assertTrue(q.sound(PREFIX, new byte[1], 1));
+        assertTrue(q.frame(PREFIX, new byte[10], 10, true));  // video counts apart
+    }
+
+    @Test
+    public void theCloseGoesBeforeWaitingVideoAndSound() throws InterruptedException {
+        PcQueue q = new PcQueue(1000, 4);
+        assertTrue(q.frame(PREFIX, new byte[10], 10, true));
+        assertTrue(q.sound(PREFIX, new byte[1], 1));
+        q.message(WebSocket.TEXT, new byte[]{1});
+        q.message(WebSocket.CLOSE, new byte[]{2});
+        assertFalse(q.frame(PREFIX, new byte[10], 10, true));
+        assertFalse(q.sound(PREFIX, new byte[1], 1));
+        q.message(WebSocket.TEXT, new byte[]{3});
+        assertEquals(1, q.take(10).data()[0]);
+        PcQueue.Item close = q.take(10);
+        assertEquals(WebSocket.CLOSE, close.opcode());
+        assertNull(q.take(10));
+    }
+
+    @Test
     public void closingWakesTheSender() throws Exception {
         PcQueue q = new PcQueue(100, 2);
         Thread t = new Thread(() -> {

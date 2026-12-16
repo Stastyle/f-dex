@@ -517,12 +517,17 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
 
     @Override
     public ParcelFileDescriptor soundOn(int rate) {
+        return soundCapture(rate, true);
+    }
+
+    @Override
+    public ParcelFileDescriptor soundCapture(int rate, boolean onPhoneToo) {
         synchronized (soundLock) {
             soundOff();
             ParcelFileDescriptor[] pipe = null;
             try {
                 pipe = ParcelFileDescriptor.createPipe();
-                sound = ShellSound.start(context, rate, pipe[1]);
+                sound = ShellSound.start(context, rate, onPhoneToo, pipe[1]);
             } catch (Exception e) {
                 if (pipe != null) {
                     closeQuietly(pipe[0]);
@@ -532,7 +537,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
                 Log.w(TAG, lastError);
                 return null;
             }
-            Log.i(TAG, "sound captured for the cast at " + rate + " Hz");
+            Log.i(TAG, "sound captured at " + rate + " Hz" + (onPhoneToo ? "" : ", silent on the phone"));
             return pipe[0];  // closed here once sent
         }
     }

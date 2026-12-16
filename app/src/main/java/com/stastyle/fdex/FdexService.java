@@ -10,11 +10,13 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.os.IBinder;
+import android.util.Log;
 
 /**
  * Keeps the app process (and with it the DeX display) alive while the user is on the phone's own
  * apps, and shows the ongoing notification: tap to return to DeX (or, while DeX is on the TV, to
- * open the touchpad), "Stop" to end it.
+ * open the touchpad), "Stop" to end it. While DeX is on a computer, the computer's notification
+ * ({@link PcService}) says so instead, and this one is hidden.
  */
 public final class FdexService extends Service implements DexController.Listener {
 
@@ -32,6 +34,8 @@ public final class FdexService extends Service implements DexController.Listener
     }
 
     private DexController dex;
+    /** Out of the foreground while DeX is on a computer. */
+    private boolean hidden;
 
     @Override
     public void onCreate() {
@@ -53,7 +57,12 @@ public final class FdexService extends Service implements DexController.Listener
             return START_NOT_STICKY;
         }
         startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        if (!dex.isActive()) stopSelf();
+        hidden = false;
+        if (!dex.isActive()) {
+            stopSelf();
+        } else if (dex.onPc()) {
+            hide();
+        }
         return START_NOT_STICKY;
     }
 
@@ -62,9 +71,27 @@ public final class FdexService extends Service implements DexController.Listener
         if (state == DexController.State.OFF) {
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
+        } else if (dex.onPc()) {
+            hide();
+        } else if (hidden) {
+            // Back from the computer, DeX goes on here.
+            try {
+                startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                hidden = false;
+            } catch (IllegalStateException e) {
+                Log.w(FdexDisplayService.TAG, "DeX notification: " + e);
+                getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
+            }
         } else {
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
         }
+    }
+
+    /** DeX went onto a computer: its notification is the one to show. */
+    private void hide() {
+        if (hidden) return;
+        hidden = true;
+        stopForeground(STOP_FOREGROUND_REMOVE);
     }
 
     private Notification notification() {

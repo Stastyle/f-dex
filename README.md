@@ -68,7 +68,8 @@ The touchpad:
 3. Open the address in Chrome or Edge on the computer. The first time, the browser warns about the phone's certificate: choose **Advanced**, then **Proceed**.
 4. Type the PIN, then tap **Allow** on the phone.
 5. DeX fills the browser window. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **Full screen** at the top (move the mouse to the top edge to see the bar) also keeps keys such as Esc and Alt+Tab in DeX.
-6. To end it, tap **Stop** on the phone (card or notification), or **Disconnect** in the browser.
+6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. **Sound on** in the same bar switches it back to the phone; the browser remembers the choice. Browsers start sound only after a click or a key on the page, so the button says **Click for sound** until then.
+7. To end it, tap **Stop** on the phone (card or notification), or **Disconnect** in the browser.
 
 Safety: it is off until you start it; the PIN is new every time and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
 
@@ -105,8 +106,8 @@ DeX on a computer:
 - **PcController** owns the feature's state (off, waiting, asking, on) and its rules; **PcService** is its foreground service with the notification and **Stop**, holds the Wi-Fi awake, and stops the server when the phone stays locked unused; **PcAllowActivity** asks "Allow … to control DeX?".
 - **PcServer** is a small HTTPS server in plain Java on the first free port from 8443 (**PcHttp** for the requests, **WebSocket** for RFC 6455 framing). It answers only private addresses in the phone's own Wi-Fi, hotspot or USB subnet (**PcAccess**), and sends plain HTTP on to HTTPS. **PcCert** makes the phone's own EC P-256 key and self-signed certificate once and keeps it, so the browser's "proceed" holds from one session to the next.
 - **PcGate** holds the one-time PIN, the lockout after 5 wrong tries, and the tokens that let an allowed computer come back after a drop.
-- **PcSession** points the DeX display at a video encoder (the same low-latency H.264 settings as casting) at the browser window's size from **PcView**, sends the frames over the WebSocket through **PcLink** and **PcQueue** (late frames are dropped up to the next key frame, so the picture never lags behind), and lowers or raises the bit rate with **PcRate**. The page's mouse and wheel go to **TvPointer** (the virtual USB mouse), keys go through **PcKeys** (the browser's physical key codes to Android key codes, so DeX shortcuts work), and typed characters as text (so Hebrew works).
-- The page (`assets/pc`) decodes the H.264 with WebCodecs and draws it on a canvas, with no outside library. It keeps the computer's own cursor, sends input as small JSON messages, and reconnects by itself.
+- **PcSession** points the DeX display at a video encoder (the same low-latency H.264 settings as casting) at the browser window's size from **PcView**, sends the frames over the WebSocket through **PcLink** and **PcQueue** (late frames are dropped up to the next key frame, so the picture never lags behind), and lowers or raises the bit rate with **PcRate**. The phone's sound goes the same way as Opus (48 kHz stereo, 20 ms packets): **ShellSound** captures media playback in the shell-side service and routes it away from the speaker, so the phone is silent while the computer plays it; sound packets are small and go on even while video frames are dropped. The page's mouse and wheel go to **TvPointer** (the virtual USB mouse), keys go through **PcKeys** (the browser's physical key codes to Android key codes, so DeX shortcuts work), and typed characters as text (so Hebrew works).
+- The page (`assets/pc`) decodes the H.264 with WebCodecs and draws it on a canvas, and plays the sound with WebCodecs' AudioDecoder and Web Audio a little behind its arrival (longer after a network pause), with no outside library. It keeps the computer's own cursor, sends input as small JSON messages, and reconnects by itself.
 
 DeX in Android Auto:
 
@@ -126,7 +127,7 @@ Everything stays at the shell/ADB permission level: no root, no system app, no S
 - Not yet tested: folding the phone while DeX is open, and a physical keyboard or mouse.
 - Casting is a fixed 1920x1080. When the TV mirrors the phone (no Shizuku, or DeX on the TV turned off), the phone screen is letterboxed. Apps that block screen capture (some video apps) show black.
 - The phone keyboard types English and Hebrew letters, digits and symbols, but not emoji.
-- DeX on a computer needs a browser with WebCodecs over HTTPS (Chrome or Edge; Firefox and Safari are not tested), and the computer on the phone's own Wi-Fi or hotspot subnet. It has no sound yet, and the browser warns about the phone's certificate the first time.
+- DeX on a computer needs a browser with WebCodecs over HTTPS (Chrome or Edge; Firefox and Safari are not tested), and the computer on the phone's own Wi-Fi or hotspot subnet. The browser warns about the phone's certificate the first time.
 - DeX in Android Auto: Android Auto passes only taps, swipes and zoom steps, so there is no long press, right click or drag there, and the keyboard opens on the phone. It has no driving lock; it is for testing while parked.
 - If the shell-side service cannot capture the sound, F-Dex keeps the screen capture for it, and the pointer then does not show on the TV while an app with privacy-sensitive content (for example Google Messages) is open on the DeX desktop. It still moves and clicks; minimise or close that app to see it again.
 

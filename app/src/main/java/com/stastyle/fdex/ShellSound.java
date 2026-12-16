@@ -21,7 +21,8 @@ import java.lang.reflect.Method;
  * the TV over apps that show private content, so the app ends it once DeX is on the TV.
  *
  * <p>The same sound as playback capture (media, games and unknown usages of apps that allow
- * capture), and the phone keeps playing it. Interleaved 16-bit stereo PCM goes into a pipe until
+ * capture); the phone keeps playing it for the TV, but not for a computer, which plays it in the
+ * phone's place (as scrcpy does without --audio-dup). Interleaved 16-bit stereo PCM goes into a pipe until
  * {@link #stop} or the app closes its end (SIGPIPE is blocked in Android's runtime, so the write
  * fails instead).
  */
@@ -48,11 +49,12 @@ final class ShellSound {
     }
 
     /**
-     * Starts capturing at {@code rate} into {@code out}, 20 ms at a time; throws if Android
-     * refuses the policy or the recording. Once started it owns {@code out}.
+     * Starts capturing at {@code rate} into {@code out}, 20 ms at a time, the phone playing the
+     * sound too if {@code onPhoneToo} (else it is silent until the capture ends); throws if
+     * Android refuses the policy or the recording. Once started it owns {@code out}.
      */
     @SuppressLint("MissingPermission")  // the shell holds RECORD_AUDIO
-    static ShellSound start(Context shell, int rate, ParcelFileDescriptor out) throws Exception {
+    static ShellSound start(Context shell, int rate, boolean onPhoneToo, ParcelFileDescriptor out) throws Exception {
         AudioFormat format = new AudioFormat.Builder()
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(rate)
@@ -74,7 +76,8 @@ final class ShellSound {
         Object mb = mixBuilderClass.getConstructor(ruleClass).newInstance(rule);
         mixBuilderClass.getMethod("setFormat", AudioFormat.class).invoke(mb, format);
         mixBuilderClass.getMethod("setRouteFlags", int.class)
-                .invoke(mb, mixClass.getField("ROUTE_FLAG_LOOP_BACK_RENDER").getInt(null));
+                .invoke(mb, mixClass.getField(onPhoneToo ? "ROUTE_FLAG_LOOP_BACK_RENDER" : "ROUTE_FLAG_LOOP_BACK")
+                        .getInt(null));
         Object mix = mixBuilderClass.getMethod("build").invoke(mb);
 
         Class<?> policyClass = Class.forName("android.media.audiopolicy.AudioPolicy");

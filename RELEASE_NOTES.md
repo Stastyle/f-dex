@@ -2,6 +2,17 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.01
+
+- New: **sound on the computer**. With DeX on a computer, the phone's sound (music, videos, games) now plays in the computer's browser, and the phone stays silent. **Sound on** in the page's top bar leaves the sound on the phone instead; the browser remembers the choice. Browsers start sound only after a click or a key on the page, so the button says **Click for sound** until then.
+- DeX on a computer shows one notification on the phone, not two.
+- The address on the phone's card and notification follows a network change (another Wi-Fi, or the hotspot turned on) while it waits for a computer.
+- **Disconnect** in the browser ends DeX on the computer at once, also while the page is reconnecting; before, it could connect again by itself.
+- When DeX on a computer is stopped on the phone, the page says so ("stopped on the phone") instead of trying to reconnect.
+- After the page reconnects, a mouse button or key that was held down when the connection dropped no longer stays pressed in DeX.
+- The sound setting and the window size sent while the phone is still answering are no longer lost.
+- A mouse with extra buttons no longer sends DeX a stray click.
+
 ## v1.09.01
 
 - DeX on a computer: the desktop size setting applies at once, while the computer is connected. Before, a new size waited until the browser window changed size or connected again.

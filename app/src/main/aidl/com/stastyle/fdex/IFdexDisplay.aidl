@@ -94,4 +94,10 @@ interface IFdexDisplay {
      * again instead would leave the display drawing nothing.
      */
     void resize(int width, int height, int dpi) = 20;
+
+    /**
+     * As {@link #soundOn}, but the phone plays the sound too only if {@code onPhoneToo}: a
+     * computer plays it in the phone's place, and the phone is silent until the pipe closes.
+     */
+    ParcelFileDescriptor soundCapture(int rate, boolean onPhoneToo) = 21;
 }
