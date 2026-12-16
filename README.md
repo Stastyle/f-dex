@@ -31,7 +31,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back.
 5. To end DeX, tap **Stop DeX**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV and in the car), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
+The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV, in the car and on a computer), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
 

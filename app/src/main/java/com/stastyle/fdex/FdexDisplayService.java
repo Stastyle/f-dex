@@ -154,16 +154,32 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         });
     }
 
+    @Override
+    public void resize(int w, int h, int density) {
+        call("resize", () -> {
+            if (display != null) resizeTo(w, h, density);
+            return null;
+        });
+    }
+
     /** Resizes first (when a surface comes with new dimensions), then attaches the surface. */
     private void applySurface(Surface surface, int w, int h, int density) {
-        if (surface != null && (w != width || h != height || density != dpi)) {
-            display.resize(w, h, density);
-            width = w;
-            height = h;
-            dpi = density;
-            Log.i(TAG, "display resized " + w + "x" + h + "@" + density);
-        }
+        if (surface != null) resizeTo(w, h, density);
         display.setSurface(surface);
+    }
+
+    private void resizeTo(int w, int h, int density) {
+        if (w == width && h == height && density == dpi) return;
+        if (w == width && h == height) {
+            // Only the density: DeX makes its desktop and taskbar again for it, but they stay
+            // black until the size changes too; so it does, for a moment.
+            display.resize(w, h - 1, density);
+        }
+        display.resize(w, h, density);
+        width = w;
+        height = h;
+        dpi = density;
+        Log.i(TAG, "display resized " + w + "x" + h + "@" + density);
     }
 
     @Override

@@ -62,6 +62,8 @@ final class DexController {
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "fdex-link"));
+    /** The surface the display draws into; the worker's. */
+    private Surface drawing;
     private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
     private final ShizukuLink shizuku;
 
@@ -164,13 +166,17 @@ final class DexController {
     }
 
     /**
-     * The desktop size setting changed: DeX on the TV or in the car takes it at once; on the
-     * phone it applies when the activity's surface is attached again.
+     * The desktop size setting changed: DeX on the TV, in the car or on a computer takes it at
+     * once; on the phone it applies when the activity's surface is attached again.
      */
     void densityChanged() {
-        // A computer's follows its window (see PcSession).
         Sink t = tv;
         if (t == null) return;
+        if (t.where() == Where.PC) {
+            // A computer's density comes from its window's size (see PcView).
+            PcController.get(app).densityChanged();
+            return;
+        }
         int dpi;
         if (t.where() == Where.TV) {
             dpi = Density.tvDpi(app);
@@ -199,7 +205,16 @@ final class DexController {
         int ime = imePolicy(to);
         return worker.submit(() -> {
             try {
-                l.setSurface(to.surface(), to.width(), to.height(), to.dpi());
+                if (to.where() != Where.PHONE && to.surface() != null && to.surface() == drawing) {
+                    // Only the size or density (the desktop size setting): the same surface again
+                    // would leave the display drawing nothing. Not the phone's: its view keeps one
+                    // Surface object for every surface it makes.
+                    l.resize(to.width(), to.height(), to.dpi());
+                } else {
+                    drawing = null;
+                    l.setSurface(to.surface(), to.width(), to.height(), to.dpi());
+                    drawing = to.surface();
+                }
                 l.setImePolicy(ime);
             } catch (Exception e) {
                 Log.w(TAG, "setSurface failed: " + e);
@@ -508,8 +523,10 @@ final class DexController {
         worker.execute(() -> {
             int id;
             String err;
+            drawing = null;
             try {
                 id = l.start(to.surface(), to.width(), to.height(), to.dpi());
+                if (id >= 0) drawing = to.surface();
                 err = id < 0 ? "start_failed: " + l.lastError() : null;
                 if (id >= 0) l.setImePolicy(ime);
             } catch (Exception e) {

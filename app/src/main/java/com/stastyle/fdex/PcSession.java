@@ -62,6 +62,9 @@ final class PcSession {
     // The video thread's.
     private VideoCapture capture;
     private PcView.Fit fit;
+    /** The page's window as it last said: CSS pixels, and device pixels per CSS pixel. */
+    private int windowWidth, windowHeight;
+    private double windowDpr;
     /** Encoders replaced or still starting, stopped once DeX no longer draws into them. */
     private final List<VideoCapture> encoders = new ArrayList<>();
     /** Only the newest encoder's frames go out; a replaced one's last few do not. */
@@ -247,6 +250,13 @@ final class PcSession {
         onVideo(() -> show(w, h, dpr));
     }
 
+    /** The desktop size setting changed: DeX takes it at once, in the same window. Main thread. */
+    void densityChanged() {
+        onVideo(() -> {
+            if (capture != null) show(windowWidth, windowHeight, windowDpr);
+        });
+    }
+
     /** Runs {@code r} on the video thread, unless the session has ended (and the thread with it). */
     private void onVideo(Runnable r) {
         try {
@@ -259,10 +269,23 @@ final class PcSession {
     /** Video thread: DeX at the window's new size, in a new encoder if the size changed. */
     private void show(int w, int h, double dpr) {
         if (ended) return;
+        windowWidth = w;
+        windowHeight = h;
+        windowDpr = dpr;
         PcView.Fit f = PcView.fit(w, h, dpr, Density.level(app), PcView.FPS);
         if (capture != null && f.equals(fit)) {
             announce(f);
             capture.requestKeyFrame();
+            return;
+        }
+        if (capture != null && f.width() == fit.width() && f.height() == fit.height()) {
+            // Only the density: the same encoder, DeX lays itself out again.
+            fit = f;
+            live = f;
+            main.post(() -> {
+                if (!ended && shownOn != null) dex.showOnPc(shownOn, f.width(), f.height(), f.dpi());
+            });
+            Log.i(TAG, "computer " + address + ": DeX at " + f.width() + "x" + f.height() + " " + f.dpi() + " dpi");
             return;
         }
         int gen = generation.incrementAndGet();
