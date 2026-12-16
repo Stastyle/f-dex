@@ -14,7 +14,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 |---|---|
 | Package | `com.stastyle.fdex` |
 | Min Android | 14 (API 34), Samsung One UI with DeX |
-| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku), wake lock (keeps the CPU and Wi-Fi awake while DeX is on a computer), Android Auto navigation templates and car screen surface (DeX on the car's screen); Shizuku for the shell-level parts |
+| Permissions | Notifications, foreground service, internet, install apps (its own updates from GitHub; Android asks first), screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku), wake lock (keeps the CPU and Wi-Fi awake while DeX is on a computer), Android Auto navigation templates and car screen surface (DeX on the car's screen); Shizuku for the shell-level parts |
 | Entry point | The F-Dex app, its launcher shortcuts, the quick-settings tiles "DeX" and "Cast", or F-Dex in Android Auto |
 | Logcat tag | `FDex` |
 
@@ -34,6 +34,12 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV and in the car), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
+
+### Updates
+
+F-Dex looks for a newer release on GitHub when it opens, at most every 12 hours; **Updates** in Settings shows when it last looked and checks now. When there is one, a card at the top offers **Update**, **What's new** and **Later**. **Update** downloads the APK, checks it (GitHub's SHA-256, the package, a higher version, the same signing key), and hands it to Android's installer, which asks before installing it (Play Protect may also offer to scan it first). The first time, Android asks to allow F-Dex to install apps. Stas App Hub keeps working as well.
+
+Android Auto lists only apps that Android records as installed by the Play Store. F-Dex's updates keep that mark. After an install from GitHub or a store app, Settings shows **Android Auto**: **Install again** reinstalls the same version marked as from Play, and Android Auto lists F-Dex.
 
 ### Casting to a Chromecast over the hotspot
 
@@ -107,6 +113,10 @@ DeX in Android Auto:
 - **CarService** is a Car App Library service in the navigation category, the only kind of Android Auto app that draws its own picture; it answers only Android Auto itself (Google's signed hosts).
 - **CarScreen** points the DeX display at the map surface Android Auto gives it, at the car screen's size and a density from **Density**, and shows only a small Stop icon and the pan button over it. Android Auto hands a navigation app gestures it has already made out, not touches; **CarGestures** turns them back into DeX input: a tap becomes a touch there, a swipe the mouse wheel over the window in front (the service reads the app windows on the display), a fling a wheel that slows down, and the zoom step of a double tap two quick touches. **CarLog** keeps what happened in `car.log` in the app's files.
 - When the surface goes (another app on the car's screen), **DexController** keeps the display alive with no surface, and gives it the new one when F-Dex comes back.
+
+Updates:
+
+- **Updater** reads the newest release from GitHub's API (`releases/latest`), keeps it, and offers it when its tag (`v1.xx.yy`) is a higher version code than the app's. It downloads the APK to the app's cache, checks the SHA-256 GitHub lists for it, the package name, the version and the signing key, and hands it to Android's installer screen (`ACTION_INSTALL_PACKAGE`, the file lent through **UpdateFiles**) with `com.android.vending` as the installer to record. Android keeps that name because F-Dex does not hold `INSTALL_PACKAGES`, and Android Auto lists only apps installed by Play and not by the shell; so neither a `PackageInstaller` session of F-Dex's own nor Shizuku. **MainActivity** shows the screen and gets its result. The same path reinstalls the running APK for **Android Auto** in Settings.
 
 Everything stays at the shell/ADB permission level: no root, no system app, no SELinux changes.
 
