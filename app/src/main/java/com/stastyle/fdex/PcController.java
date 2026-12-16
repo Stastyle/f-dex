@@ -1,0 +1,442 @@
+package com.stastyle.fdex;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArraySet;
+
+import javax.net.ssl.SSLContext;
+
+/**
+ * DeX on a computer: the phone's web server, off until the user starts it, and who may use it.
+ * A computer gets in with the PIN the phone shows (new on every start and after every use, see
+ * PcGate) and the user's Allow on the phone; then, for this run of the server, it comes back
+ * after a drop without either. One computer at a time. The server stops with Stop, and by itself
+ * once the phone has been locked a long while with no one using DeX from the computer. Main thread.
+ */
+final class PcController {
+
+    enum State {
+        /** No server. */
+        OFF,
+        /** The server waits for a computer (or the user's answer about one). */
+        WAITING,
+        /** A computer shows DeX (or has a moment to come back after a drop). */
+        ON
+    }
+
+    interface Listener {
+        /** Also called when the PIN, the computer or its connection changes. */
+        void onPcStateChanged(State state);
+    }
+
+    /** The server could not start (no free port, no certificate). */
+    static final String SERVER_FAILED = "pc_server";
+    /** {@link #lastError}: stopped, left on with the phone locked. */
+    static final String IDLE = "pc_idle";
+    /** The user has this long to answer "Allow …?". */
+    static final long ASK_TIMEOUT_MS = 60_000;
+    /** Waiting for a computer with the phone locked this long: stop. */
+    static final long IDLE_WAITING_MS = 10 * 60_000;
+    /** A computer that has not touched DeX this long, with the phone locked as long: stop. */
+    static final long IDLE_ON_MS = 30 * 60_000;
+    private static final String TAG = FdexDisplayService.TAG;
+
+    @SuppressLint("StaticFieldLeak") // holds the application context only
+    private static PcController instance;
+
+    static synchronized PcController get(Context context) {
+        if (instance == null) instance = new PcController(context.getApplicationContext());
+        return instance;
+    }
+
+    /** One page's WebSocket, from its hello until it is admitted (and then on, to send it input). */
+    private static final class Visitor {
+        final PcLink link;
+        final JSONObject hello;
+        /** The latest window size, from the hello or a size message since. */
+        volatile JSONObject size;
+        /** Set once admitted. */
+        volatile PcSession session;
+
+        Visitor(PcLink link, JSONObject hello) {
+            this.link = link;
+            this.hello = hello;
+            this.size = hello;
+        }
+    }
+
+    private final Context app;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
+    private final SecureRandom random = new SecureRandom();
+
+    private volatile State state = State.OFF;
+    private PcGate gate;
+    private PcServer server;
+    /** Counts starts, so a slow start's server is dropped once stopped or started again. */
+    private int run;
+    private PcSession session;
+    /** The computer the phone is asking about; null when not asking. */
+    private Visitor asking;
+    private String lastError;
+    /** When the phone was last found locked (0 while it is in use). */
+    private long lockedSince;
+    private volatile long lastInput;
+
+    private final Runnable askTimeout = () -> answer(false);
+
+    private PcController(Context app) {
+        this.app = app;
+    }
+
+    State state() {
+        return state;
+    }
+
+    boolean isActive() {
+        return state != State.OFF;
+    }
+
+    void addListener(Listener l) {
+        listeners.add(l);
+    }
+
+    void removeListener(Listener l) {
+        listeners.remove(l);
+    }
+
+    /** Why the server last stopped on its own or failed to start; null if it did not. */
+    String lastError() {
+        return lastError;
+    }
+
+    /** The port, once the server listens; 0 before. */
+    int port() {
+        return server != null ? server.port() : 0;
+    }
+
+    /** The addresses a computer can open, the likeliest first; empty while starting or off any local network. */
+    List<String> urls() {
+        List<String> out = new ArrayList<>();
+        int port = port();
+        if (port == 0) return out;
+        for (PcAccess.Local l : PcAccess.addresses()) {
+            out.add("https://" + l.address().getHostAddress() + ":" + port);
+        }
+        return out;
+    }
+
+    /** The address to show; null while starting or off any local network. */
+    String url() {
+        List<String> u = urls();
+        return u.isEmpty() ? null : u.get(0);
+    }
+
+    /** The PIN to type on the computer, as "482 913"; null when off. */
+    String pin() {
+        return gate != null ? gate.shownPin() : null;
+    }
+
+    /** Too many wrong PINs: no one gets in until the server starts again. */
+    boolean locked() {
+        return gate != null && gate.locked();
+    }
+
+    /** The computer the phone is asking about; null if none. */
+    String askingAbout() {
+        return asking != null ? asking.link.address : null;
+    }
+
+    /** The computer showing DeX; null if none. */
+    String computer() {
+        return session != null ? session.address : null;
+    }
+
+    /** True while the computer showing DeX is connected (not in a drop's grace time). */
+    boolean connected() {
+        return session != null && session.connected();
+    }
+
+    /** Starts the server, with a new PIN. */
+    void start() {
+        if (state != State.OFF) return;
+        lastError = null;
+        gate = new PcGate(random);
+        lockedSince = 0;
+        lastInput = SystemClock.elapsedRealtime();
+        int me = ++run;
+        setState(State.WAITING);
+        PcService.start(app);
+        new Thread(() -> {
+            PcServer s;
+            try {
+                PcCert.Identity id = PcCert.load(new File(app.getFilesDir(), "pc"), random);
+                SSLContext tls = PcCert.tls(id);
+                s = new PcServer(app, tls, this::serve);
+                Log.i(TAG, "computer server certificate " + id.fingerprint());
+            } catch (IOException | java.security.GeneralSecurityException | RuntimeException e) {
+                Log.w(TAG, "computer server: " + e);
+                main.post(() -> {
+                    if (run == me) end(SERVER_FAILED);
+                });
+                return;
+            }
+            main.post(() -> {
+                if (run != me || state == State.OFF) {
+                    s.close();
+                    return;
+                }
+                server = s;
+                s.start();
+                notifyListeners();
+            });
+        }, "fdex-pc-start").start();
+    }
+
+    /** Stops the server; DeX leaves the computer, and every computer needs a new PIN. */
+    void stop() {
+        end(null);
+    }
+
+    private void end(String reason) {
+        if (state == State.OFF) return;
+        Log.i(TAG, "computer server stops" + (reason != null ? " (" + reason + ")" : ""));
+        run++;
+        lastError = reason;
+        if (asking != null) {
+            refuse(asking.link, "stopped");
+            asking = null;
+            main.removeCallbacks(askTimeout);
+            PcService.cancelAsk(app);
+        }
+        PcSession s = session;
+        session = null;
+        if (s != null) s.close("stopped");
+        if (server != null) server.close();
+        server = null;
+        if (gate != null) gate.forgetAll();
+        gate = null;
+        setState(State.OFF);
+    }
+
+    /** The user's answer to "Allow … to control DeX?". */
+    void answer(boolean allow) {
+        Visitor v = asking;
+        if (v == null) return;
+        asking = null;
+        main.removeCallbacks(askTimeout);
+        PcService.cancelAsk(app);
+        Log.i(TAG, "computer " + v.link.address + (allow ? " allowed" : " refused"));
+        if (state == State.OFF || v.link.closed()) {
+            notifyListeners();
+            return;
+        }
+        if (!allow) {
+            refuse(v.link, "refused");
+            notifyListeners();
+            return;
+        }
+        begin(v, gate.issue(v.link.address));
+    }
+
+    /** The computer moved its mouse or typed. Any thread. */
+    void touched() {
+        lastInput = SystemClock.elapsedRealtime();
+    }
+
+    /** A session's connection came or went. */
+    void changed() {
+        notifyListeners();
+    }
+
+    /** Called now and then (see PcService): stops a server left on with the phone locked. */
+    void checkIdle(boolean phoneLocked) {
+        if (state == State.OFF) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!phoneLocked) {
+            lockedSince = 0;
+            return;
+        }
+        if (lockedSince == 0) lockedSince = now;
+        long limit = state == State.ON ? IDLE_ON_MS : IDLE_WAITING_MS;
+        if (now - lockedSince >= limit && now - lastInput >= limit) {
+            Log.i(TAG, "computer server idle with the phone locked");
+            end(IDLE);
+        }
+    }
+
+    /** A session ended (DeX stopped, the page left, a drop's grace ran out). */
+    void ended(PcSession s, String reason) {
+        if (session != s) return;
+        session = null;
+        if (state == State.ON) setState(State.WAITING);
+    }
+
+    // ---- the connection's thread ----
+
+    /** A page's WebSocket: its hello, then its messages until it closes. */
+    private void serve(PcLink link) {
+        link.start();
+        Visitor v = null;
+        boolean bye = false;
+        try {
+            JSONObject hello = link.next();
+            if (hello == null) return;
+            if (!"hello".equals(hello.optString("t"))) {
+                link.finish(PcLink.CLOSE_POLICY, "hello first");
+                return;
+            }
+            Visitor visitor = new Visitor(link, hello);
+            v = visitor;
+            main.post(() -> admit(visitor));
+            for (JSONObject m; (m = link.next()) != null; ) {
+                String t = m.optString("t");
+                if ("bye".equals(t)) {
+                    bye = true;
+                    break;
+                }
+                if ("ping".equals(t)) {
+                    JSONObject pong = PcSession.message("pong");
+                    pong.put("n", m.optLong("n"));
+                    link.send(pong);
+                    continue;
+                }
+                PcSession s = visitor.session;
+                if (s != null) {
+                    s.message(link, m);
+                } else if ("size".equals(t)) {
+                    visitor.size = m;
+                }
+            }
+        } catch (IOException | JSONException e) {
+            if (!link.closed()) Log.i(TAG, "computer " + link.address + ": " + e);
+        } finally {
+            link.close();
+            if (v != null) {
+                Visitor gone = v;
+                boolean said = bye;
+                main.post(() -> left(gone, said));
+            }
+        }
+    }
+
+    // ---- the main thread's ----
+
+    private void admit(Visitor v) {
+        PcLink link = v.link;
+        String address = link.address;
+        if (state == State.OFF || gate == null || link.closed()) {
+            link.close();
+            return;
+        }
+        if (gate.locked()) {
+            refuse(link, "locked");
+            return;
+        }
+        String token = v.hello.optString("token", "");
+        if (!token.isEmpty() && gate.valid(token, address)) {
+            if (session != null && session.address.equals(address)) {
+                v.session = session;
+                session.attach(link, token, v.size);
+                notifyListeners();
+            } else if (session == null && asking == null) {
+                begin(v, token);
+            } else {
+                refuse(link, "busy");
+            }
+            return;
+        }
+        if ((session != null && !session.address.equals(address)) || asking != null) {
+            refuse(link, "busy");
+            return;
+        }
+        String pin = v.hello.optString("pin", "");
+        if (pin.isEmpty()) {
+            refuse(link, "pin");
+            return;
+        }
+        switch (gate.check(pin)) {
+            case LOCKED:
+                Log.w(TAG, "computer " + address + ": wrong PIN, locked");
+                refuse(link, "locked");
+                notifyListeners();
+                return;
+            case WRONG:
+                Log.i(TAG, "computer " + address + ": wrong PIN");
+                JSONObject denied = PcSession.message("denied");
+                try {
+                    denied.put("left", gate.left());
+                } catch (JSONException e) {
+                    throw new IllegalArgumentException(e);
+                }
+                link.send(denied);
+                link.finish(PcLink.CLOSE_POLICY, "denied");
+                return;
+            case OK:
+            default:
+                break;
+        }
+        notifyListeners();  // the PIN was spent; a new one shows
+        if (session != null) {
+            // The computer showing DeX, in a new tab or browser: it already has the user's yes.
+            v.session = session;
+            session.attach(link, gate.issue(address), v.size);
+            notifyListeners();
+            return;
+        }
+        asking = v;
+        link.send("asking");
+        main.postDelayed(askTimeout, ASK_TIMEOUT_MS);
+        PcService.ask(app, address);
+        notifyListeners();
+    }
+
+    private void begin(Visitor v, String token) {
+        PcSession s = new PcSession(app, this, v.link.address);
+        session = s;
+        v.session = s;
+        lastInput = SystemClock.elapsedRealtime();
+        s.attach(v.link, token, v.size);
+        setState(State.ON);
+    }
+
+    /** The page's socket closed; {@code bye} if the page said it is leaving for good. */
+    private void left(Visitor v, boolean bye) {
+        if (asking == v) {
+            asking = null;
+            main.removeCallbacks(askTimeout);
+            PcService.cancelAsk(app);
+            notifyListeners();
+        }
+        PcSession s = v.session;
+        if (s != null && s == session) s.lost(v.link, bye);
+    }
+
+    /** Tells the page why it cannot come in ("pin", "locked", "busy", "refused", "stopped"), and closes. */
+    private static void refuse(PcLink link, String why) {
+        link.send(why);
+        link.finish(PcLink.CLOSE_POLICY, why);
+    }
+
+    private void setState(State s) {
+        state = s;
+        notifyListeners();
+    }
+
+    private void notifyListeners() {
+        for (Listener l : listeners) l.onPcStateChanged(state);
+    }
+}

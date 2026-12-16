@@ -141,6 +141,18 @@
                 android:layout_marginTop="10dp"
                 android:accessibilityLiveRegion="polite" />
 
+            <!-- The PIN a computer types, while the server waits for one. -->
+            <TextView
+                android:id="@+id/hero_pin"
+                style="@style/FDex.Text.Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08"
+                android:textSize="30sp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/hero_text"
                 style="@style/FDex.Text.Secondary"
@@ -171,6 +183,13 @@
 
             <Button
                 android:id="@+id/hero_secondary"
+                style="@style/FDex.Button.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" />
+
+            <Button
+                android:id="@+id/hero_third"
                 style="@style/FDex.Button.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

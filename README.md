@@ -6,13 +6,15 @@ Samsung DeX on the phone's own screen, from one quick-settings button. Built for
 
 F-Dex also casts to a Chromecast over the phone's own mobile hotspot, where Android's built-in screen cast refuses to work. The TV gets its own full-HD DeX desktop and the phone stays a phone, like Samsung's Wireless DeX.
 
+And F-Dex shows DeX in a computer's browser on the same network, controlled with the computer's mouse and keyboard, with nothing to install on the computer.
+
 F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only gives it a screen to run on.
 
 | | |
 |---|---|
 | Package | `com.stastyle.fdex` |
 | Min Android | 14 (API 34), Samsung One UI with DeX |
-| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku); Shizuku for the shell-level parts |
+| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku), wake lock (keeps the CPU and Wi-Fi awake while DeX is on a computer); Shizuku for the shell-level parts |
 | Entry point | The F-Dex app, its launcher shortcuts, or the quick-settings tiles "DeX" and "Cast" |
 | Logcat tag | `FDex` |
 
@@ -53,6 +55,17 @@ The touchpad:
 - Touch and hold, then move, to drag (a short vibration marks the start).
 - **Click** and **Right click** buttons under the pad; **Back**, **Home** and **Recents** work like DeX's own buttons; **Keyboard** opens the phone's keyboard, which types into DeX in English or Hebrew.
 
+### DeX on a computer
+
+1. Have the computer on the same network as the phone: the same Wi-Fi, or the phone's hotspot.
+2. Tap **On a computer** in the app. The card shows an address (such as `https://192.168.1.20:8443`) and a 6-digit PIN.
+3. Open the address in Chrome or Edge on the computer. The first time, the browser warns about the phone's certificate: choose **Advanced**, then **Proceed**.
+4. Type the PIN, then tap **Allow** on the phone.
+5. DeX fills the browser window. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **Full screen** at the top (move the mouse to the top edge to see the bar) also keeps keys such as Esc and Alt+Tab in DeX.
+6. To end it, tap **Stop** on the phone (card or notification), or **Disconnect** in the browser.
+
+Safety: it is off until you start it; the PIN is new every time and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
+
 ## How it works
 
 - **FdexDisplayService** runs in the Shizuku shell process (`ShellContext` gives it a shell-identity context). It creates a trusted public virtual display with touch support and its own display group. DeX treats that display like an external monitor and starts its desktop (`SecondaryLauncher`) there.
@@ -72,6 +85,14 @@ Casting:
 - Latency: the encoder runs in low-latency mode (no B-frames, one frame in flight, repeats the last frame so a still screen keeps flowing) and the receiver is asked for a 50 ms playout delay instead of Chrome's 400 ms.
 - Tuning without a new build (**CastTuning**): `adb shell setprop debug.fdex.cast "fps=60 delay=40 kbps=8000 audio=0 log=1"`, read when a cast starts; anything not given keeps its default, `""` resets. The stats line in `adb logcat -s FDex` then shows the capture gaps (`gap=min/avg/max`) and, with `log=1`, the receiver's playout events.
 
+DeX on a computer:
+
+- **PcController** owns the feature's state (off, waiting, asking, on) and its rules; **PcService** is its foreground service with the notification and **Stop**, holds the Wi-Fi awake, and stops the server when the phone stays locked unused; **PcAllowActivity** asks "Allow … to control DeX?".
+- **PcServer** is a small HTTPS server in plain Java on the first free port from 8443 (**PcHttp** for the requests, **WebSocket** for RFC 6455 framing). It answers only private addresses in the phone's own Wi-Fi, hotspot or USB subnet (**PcAccess**), and sends plain HTTP on to HTTPS. **PcCert** makes the phone's own EC P-256 key and self-signed certificate once and keeps it, so the browser's "proceed" holds from one session to the next.
+- **PcGate** holds the one-time PIN, the lockout after 5 wrong tries, and the tokens that let an allowed computer come back after a drop.
+- **PcSession** points the DeX display at a video encoder (the same low-latency H.264 settings as casting) at the browser window's size from **PcView**, sends the frames over the WebSocket through **PcLink** and **PcQueue** (late frames are dropped up to the next key frame, so the picture never lags behind), and lowers or raises the bit rate with **PcRate**. The page's mouse and wheel go to **TvPointer** (the virtual USB mouse), keys go through **PcKeys** (the browser's physical key codes to Android key codes, so DeX shortcuts work), and typed characters as text (so Hebrew works).
+- The page (`assets/pc`) decodes the H.264 with WebCodecs and draws it on a canvas, with no outside library. It keeps the computer's own cursor, sends input as small JSON messages, and reconnects by itself.
+
 Everything stays at the shell/ADB permission level: no root, no system app, no SELinux changes.
 
 ## Limitations
@@ -80,6 +101,7 @@ Everything stays at the shell/ADB permission level: no root, no system app, no S
 - Not yet tested: folding the phone while DeX is open, and a physical keyboard or mouse.
 - Casting is a fixed 1920x1080. When the TV mirrors the phone (no Shizuku, or DeX on the TV turned off), the phone screen is letterboxed. Apps that block screen capture (some video apps) show black.
 - The phone keyboard types English and Hebrew letters, digits and symbols, but not emoji.
+- DeX on a computer needs a browser with WebCodecs over HTTPS (Chrome or Edge; Firefox and Safari are not tested), and the computer on the phone's own Wi-Fi or hotspot subnet. It has no sound yet, and the browser warns about the phone's certificate the first time.
 - If the shell-side service cannot capture the sound, F-Dex keeps the screen capture for it, and the pointer then does not show on the TV while an app with privacy-sensitive content (for example Google Messages) is open on the DeX desktop. It still moves and clicks; minimise or close that app to see it again.
 
 ## Build

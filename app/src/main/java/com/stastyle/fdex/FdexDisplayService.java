@@ -60,9 +60,13 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             | 1 << 14   // OWN_FOCUS
             | 1 << 17;  // ALLOWS_CONTENT_MODE_SWITCH  (= 163009 in all)
 
-    /** WindowManager's display IME policies: the keyboard shows on the display itself, or on the phone's. */
+    /**
+     * WindowManager's display IME policies: the keyboard shows on the display itself, on the
+     * phone's, or nowhere (a computer's keyboard types).
+     */
     static final int IME_LOCAL = 0;
     static final int IME_ON_PHONE = 1;  // DISPLAY_IME_POLICY_FALLBACK_DISPLAY
+    static final int IME_HIDE = 2;  // DISPLAY_IME_POLICY_HIDE
 
     private static final long CALL_TIMEOUT_MS = 5000;
     /** How often, and how many times, to look for the virtual mouse until Android has it. */
@@ -80,6 +84,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private Object inputManager;
     private Method injectMethod;
     private Method setDisplayIdMethod;
+    private Method setActionButtonMethod;
     private Object inputBinder;
     /** The display's unique id, by which input devices are tied to it; null if unknown. */
     private volatile String displayUniqueId;
@@ -192,6 +197,21 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     @Override
     public void injectMotion(MotionEvent event) {
         inject(event);
+        event.recycle();
+    }
+
+    @Override
+    public void injectButton(MotionEvent event, int actionButton) {
+        try {
+            if (setActionButtonMethod == null) {
+                setActionButtonMethod = MotionEvent.class.getMethod("setActionButton", int.class);
+            }
+            setActionButtonMethod.invoke(event, actionButton);
+            inject(event);
+        } catch (Throwable t) {
+            lastError = "button: " + root(t);
+            Log.w(TAG, lastError);
+        }
         event.recycle();
     }
 

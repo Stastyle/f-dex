@@ -24,16 +24,17 @@ public final class DexActivity extends Activity implements SurfaceHolder.Callbac
     private DexController dex;
     private SurfaceView view;
     private final int[] origin = new int[2];
-    /** DeX went to the TV: finishing here must not end it. */
+    /** DeX went to the TV or a computer: finishing here must not end it. */
     private boolean handedOver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dex = DexController.get(this);
-        if (dex.onTv()) {
+        if (dex.onTv() || dex.onPc()) {
+            // Not taken back from there: the touchpad for the TV, the card with Stop for a computer.
             handedOver = true;
-            startActivity(TouchpadActivity.intent(this));
+            startActivity(dex.onTv() ? TouchpadActivity.intent(this) : new Intent(this, MainActivity.class));
             finish();
             return;
         }
@@ -81,8 +82,8 @@ public final class DexActivity extends Activity implements SurfaceHolder.Callbac
 
     @Override
     public void onDexStateChanged(DexController.State state) {
-        if (dex.onTv()) {
-            handedOver = true;  // casting took DeX to the TV; the phone is the phone again
+        if (dex.onTv() || dex.onPc()) {
+            handedOver = true;  // casting or a computer took DeX; the phone is the phone again
             finish();
             return;
         }

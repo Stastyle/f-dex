@@ -70,15 +70,19 @@ public final class FdexService extends Service implements DexController.Listener
     private Notification notification() {
         boolean on = dex.state() == DexController.State.ON;
         boolean tv = dex.onTv();
-        PendingIntent open = PendingIntent.getActivity(this, tv ? 1 : 0,
+        boolean pc = dex.onPc();
+        PendingIntent open = PendingIntent.getActivity(this, tv ? 1 : pc ? 2 : 0,
                 tv ? TouchpadActivity.intent(this)
-                        : new Intent(this, DexActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        : new Intent(this, pc ? MainActivity.class : DexActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
-        int title = !on ? R.string.notif_connecting : tv ? R.string.notif_on_tv : R.string.notif_on;
+        int title = !on ? R.string.notif_connecting
+                : tv ? R.string.notif_on_tv : pc ? R.string.notif_on_pc : R.string.notif_on;
+        int text = tv ? R.string.notif_text_tv : pc ? R.string.notif_text_pc : R.string.notif_text;
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_fdex)
                 .setContentTitle(getString(title))
-                .setContentText(getString(tv ? R.string.notif_text_tv : R.string.notif_text))
+                .setContentText(getString(text))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

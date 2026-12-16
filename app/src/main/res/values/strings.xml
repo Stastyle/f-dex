@@ -29,6 +29,27 @@
     <string name="cast_notif_connecting">Connecting to %1$s…</string>
     <string name="cast_notif_text">The TV shows this phone\'s screen</string>
     <string name="cast_notif_text_dex">The TV shows DeX. Tap for the touchpad</string>
+    <string name="notif_on_pc">DeX is on a computer</string>
+    <string name="notif_text_pc">Tap to see who is connected, or to stop</string>
+    <string name="pc_channel_name">DeX on a computer</string>
+    <string name="pc_channel_description">Shown while a computer can see or control DeX.</string>
+    <string name="pc_ask_channel_name">Computer requests</string>
+    <string name="pc_ask_channel_description">Asks before a computer may control DeX.</string>
+    <string name="pc_notif_waiting">DeX on a computer: waiting</string>
+    <string name="pc_notif_waiting_text">Open %1$s on the computer and type PIN %2$s</string>
+    <string name="pc_notif_waiting_public">Waiting for a computer</string>
+    <string name="pc_notif_starting">Starting…</string>
+    <string name="pc_no_network">Connect the phone to Wi-Fi, or turn on its hotspot, with the computer on the same network.</string>
+    <string name="pc_notif_on">Streaming DeX to %1$s</string>
+    <string name="pc_notif_on_text">That computer sees and controls DeX</string>
+    <string name="pc_notif_dropped_text">Connection lost. Waiting for the computer to come back…</string>
+    <string name="pc_notif_locked">DeX on a computer is locked</string>
+    <string name="pc_notif_locked_text">Too many wrong PINs. Stop, then start again for a new PIN.</string>
+    <string name="pc_ask_title">Allow %1$s to control DeX?</string>
+    <string name="pc_ask_text">A computer typed the right PIN. Tap to answer.</string>
+    <string name="pc_ask_message">It will see DeX and use it with its mouse and keyboard until you stop it. Allow only your own computer.</string>
+    <string name="pc_allow">Allow</string>
+    <string name="pc_deny">Deny</string>
 
     <!-- Failures. -->
     <string name="toast_failed">DeX did not start: %1$s</string>
@@ -42,6 +63,8 @@
     <string name="error_cast_connection_lost">Lost the connection to the Chromecast.</string>
     <string name="error_cast_no_projection">Screen capture was not allowed.</string>
     <string name="error_cast_dex_ended">DeX was stopped, so casting ended.</string>
+    <string name="error_pc_server">The server for the computer did not start.</string>
+    <string name="error_pc_idle">DeX on a computer stopped: the phone was locked for a long time.</string>
 
     <!-- Main screen: the top card. -->
     <string name="hero_status_off">Off</string>
@@ -63,6 +86,17 @@
     <string name="hero_tv_text">The phone is free. The touchpad moves the pointer on the TV.</string>
     <string name="hero_mirror_title">Casting to %1$s</string>
     <string name="hero_mirror_text">The TV shows this phone\'s screen.</string>
+    <string name="hero_status_pc_waiting">Waiting for a computer</string>
+    <string name="hero_status_pc_on">On a computer</string>
+    <string name="hero_pc_starting_title">Starting…</string>
+    <string name="hero_pc_no_network_title">No network</string>
+    <string name="hero_pc_waiting_text">On a computer on the same network, open this address in Chrome or Edge. The first time, the browser warns about the certificate: choose Advanced, then Proceed. Then type the PIN.</string>
+    <string name="hero_pc_pin">PIN %1$s</string>
+    <string name="hero_pc_locked_title">Locked</string>
+    <string name="hero_pc_asking_text">It typed the right PIN. Allow it only if it is your own computer.</string>
+    <string name="hero_pc_title">DeX on %1$s</string>
+    <string name="hero_pc_text">That computer sees DeX and controls it with its mouse and keyboard.</string>
+    <string name="hero_pc_dropped_text">Connection lost. Waiting for the computer to come back…</string>
     <string name="the_tv">the TV</string>
     <string name="button_on_this_screen">On this screen</string>
     <string name="button_on_tv">On the TV</string>
@@ -71,6 +105,9 @@
     <string name="button_back_to_dex">Back to DeX</string>
     <string name="button_stop_dex">Stop DeX</string>
     <string name="button_move_to_tv">Show it on the TV</string>
+    <string name="button_on_computer">On a computer</string>
+    <string name="button_move_to_computer">Show it on a computer</string>
+    <string name="button_stop_pc">Stop</string>
     <string name="button_touchpad">Touchpad</string>
     <string name="button_stop_casting">Stop casting</string>
     <string name="button_cancel">Cancel</string>
@@ -118,6 +155,8 @@
     <string name="help_dex_text">1. Shizuku has to be running, with F-Dex allowed in it.\n2. Tap On this screen, or the DeX button in quick settings.\n3. The first time, Android asks which app shows the desktop: pick One UI Home, then Always.\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap Stop DeX, the DeX button, or Stop in the notification. Open windows move to the phone screen.</string>
     <string name="help_tv_title">DeX on a TV</string>
     <string name="help_tv_text">Works with a Chromecast on the same Wi-Fi, and on this phone\'s own hotspot too, where Android\'s screen casting finds nothing.\n1. For the hotspot, turn it on and connect the Chromecast to it once, in the Google Home app.\n2. Tap On the TV. F-Dex finds the Chromecast, and the TV gets its own DeX desktop in full HD, with sound, while the phone stays a phone.\n3. With Shizuku, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with Separate DeX on the TV off, the TV shows the phone\'s screen instead.</string>
+    <string name="help_pc_title">DeX on a computer</string>
+    <string name="help_pc_text">Shows DeX in a computer\'s browser, controlled with its mouse and keyboard. Nothing to install on the computer.\n1. Have the computer on the same Wi-Fi as the phone, or on the phone\'s hotspot.\n2. Tap On a computer. The card shows an address and a PIN.\n3. Open the address in Chrome or Edge. The first time, the browser warns about the phone\'s certificate: choose Advanced, then Proceed.\n4. Type the PIN, then tap Allow on the phone.\nThe PIN is new every time. Only one computer at a time, and only one you allowed. Stop on the phone ends it.</string>
     <string name="help_touchpad_title">The touchpad</string>
     <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
     <string name="help_trouble_title">If something goes wrong</string>

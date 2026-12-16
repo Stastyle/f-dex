@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit;
  * state changes and listener callbacks happen on the main thread.
  *
  * <p>The display draws into the activity's surface on the phone, or into the cast's video
- * encoder while DeX is on the TV; the TV wins while it lasts.
+ * encoder while DeX is on the TV, or into a computer's (see PcController) while it is in a
+ * browser there; the TV or the computer wins while it lasts, the one that came last of the two.
  */
 final class DexController {
 
@@ -36,8 +37,12 @@ final class DexController {
         void onDexStateChanged(State state);
     }
 
-    /** A surface for the display to draw into, at its size and density. */
-    private record Sink(Surface surface, int width, int height, int dpi) {}
+    /** A surface for the display to draw into, at its size and density; {@code pc} for a computer's. */
+    private record Sink(Surface surface, int width, int height, int dpi, boolean pc) {
+        Sink(Surface surface, int width, int height, int dpi) {
+            this(surface, width, height, dpi, false);
+        }
+    }
 
     private static final Sink NOWHERE = new Sink(null, 0, 0, 0);
     private static final String TAG = FdexDisplayService.TAG;
@@ -56,15 +61,16 @@ final class DexController {
     private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
     private final ShizukuLink shizuku;
 
-    private State state = State.OFF;
-    private IFdexDisplay link;
+    // Read by the computer's input thread too (see PcSession).
+    private volatile State state = State.OFF;
+    private volatile IFdexDisplay link;
     private int displayId = -1;
     private String lastError;
     /** The activity's surface; NOWHERE while the activity is not on screen. */
     private Sink screen = NOWHERE;
-    /** The cast's video encoder while DeX is on the TV; null otherwise. */
-    private Sink tv;
-    /** DeX was started for the TV, so it ends when the cast does. */
+    /** The cast's video encoder while DeX is on the TV, or a computer's; null otherwise. */
+    private volatile Sink tv;
+    /** DeX was started for the TV (or a computer), so it ends when the cast does. */
     private boolean forTv;
     /** The pending {@link #showOnTv} result while the display starts. */
     private CompletableFuture<Integer> tvShown;
@@ -86,7 +92,20 @@ final class DexController {
 
     /** True while the desktop is shown on the TV instead of the phone. */
     boolean onTv() {
-        return tv != null;
+        Sink t = tv;
+        return t != null && !t.pc();
+    }
+
+    /** True while the desktop is shown on a computer instead of the phone. */
+    boolean onPc() {
+        Sink t = tv;
+        return t != null && t.pc();
+    }
+
+    /** True while the desktop draws into {@code s} (a cast's or a computer's encoder). */
+    boolean showsOn(Surface s) {
+        Sink t = tv;
+        return t != null && t.surface() == s;
     }
 
     int displayId() {
@@ -136,7 +155,7 @@ final class DexController {
      * when the activity's surface is attached again.
      */
     void densityChanged() {
-        if (tv == null) return;
+        if (tv == null || tv.pc()) return;  // a computer's follows its window (see PcSession)
         tv = new Sink(tv.surface(), tv.width(), tv.height(), Density.tvDpi(app));
         if (state == State.ON && link != null) push(link, tv);
     }
@@ -169,7 +188,9 @@ final class DexController {
      * instead of one on the TV that nothing can type on; on the phone it shows inside DeX.
      */
     private int imePolicy(Sink to) {
-        return to == tv ? FdexDisplayService.IME_ON_PHONE : FdexDisplayService.IME_LOCAL;
+        if (to != tv) return FdexDisplayService.IME_LOCAL;
+        // A computer has its own keyboard; DeX shows none.
+        return to.pc() ? FdexDisplayService.IME_HIDE : FdexDisplayService.IME_ON_PHONE;
     }
 
     /**
@@ -178,9 +199,23 @@ final class DexController {
      * with the display id once the display draws there, or -1 if DeX did not start.
      */
     CompletableFuture<Integer> showOnTv(Surface s, int w, int h, int density) {
+        return show(new Sink(s, w, h, density, false));
+    }
+
+    /**
+     * Moves DeX into a computer's video encoder, as {@link #showOnTv} into a cast's; also when the
+     * computer's window changed size, with a new encoder. No pointer: the computer's mouse goes
+     * in as injected events at the spot it points to, and its own pointer shows there.
+     */
+    CompletableFuture<Integer> showOnPc(Surface s, int w, int h, int density) {
+        return show(new Sink(s, w, h, density, true));
+    }
+
+    private CompletableFuture<Integer> show(Sink to) {
         if (tvShown != null) tvShown.complete(-1);
         tvShown = null;
-        tv = new Sink(s, w, h, density);
+        if (to.pc()) hidePointer();
+        tv = to;
         CompletableFuture<Integer> shown = new CompletableFuture<>();
         switch (state) {
             case ON:
@@ -204,7 +239,7 @@ final class DexController {
     }
 
     /**
-     * The cast that showed DeX on {@code s} is over: DeX ends too if the cast started it, or goes
+     * The cast (or computer) that showed DeX on {@code s} is over: DeX ends too if it started it, or goes
      * on off screen (the notification brings it back to the phone). {@code done} runs on the
      * worker once the display has let go of {@code s}, so the encoder can be released.
      */
@@ -213,7 +248,7 @@ final class DexController {
             done.run();
             return;
         }
-        Log.i(TAG, "DeX leaves the TV");
+        Log.i(TAG, "DeX leaves the " + (tv.pc() ? "computer" : "TV"));
         hidePointer();
         tv = null;
         if (tvShown != null) tvShown.complete(-1);
@@ -233,6 +268,20 @@ final class DexController {
         Log.i(TAG, "stop");
         lastError = null;
         end();
+    }
+
+    /**
+     * A mouse button's press or release (ACTION_BUTTON_PRESS or ACTION_BUTTON_RELEASE) for
+     * {@code actionButton}, which the public MotionEvent cannot carry; the service sets it.
+     */
+    void injectButton(MotionEvent ev, int actionButton) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        try {
+            l.injectButton(ev, actionButton);
+        } catch (Exception e) {
+            Log.w(TAG, "injectButton failed: " + e);
+        }
     }
 
     void injectMotion(MotionEvent ev) {
@@ -408,7 +457,7 @@ final class DexController {
             return;
         }
         displayId = id;
-        Log.i(TAG, "DeX display on, id=" + id + (tv != null ? " (TV)" : ""));
+        Log.i(TAG, "DeX display on, id=" + id + (tv != null ? (tv.pc() ? " (computer)" : " (TV)") : ""));
         newPointer();
         setState(State.ON);
         // The surface may have changed (or gone) while start was in flight.
@@ -459,7 +508,7 @@ final class DexController {
      * above every window; without the mouse, its own arrow shows once the touchpad moves it.
      */
     private void newPointer() {
-        if (tv == null || pointer != null) return;
+        if (tv == null || tv.pc() || pointer != null) return;
         TvPointer p = new TvPointer(app, this, displayId, tv.width(), tv.height());
         pointer = p;
         IFdexDisplay l = link;
