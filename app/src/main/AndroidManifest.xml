@@ -30,7 +30,17 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
+            <!-- Long-pressing the app icon: DeX, DeX on the TV, the touchpad. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- How it works. -->
+        <activity
+            android:name=".HelpActivity"
+            android:exported="false"
+            android:label="@string/help_title" />
 
         <!-- The DeX desktop on the phone's screen; its own task, so Recents can bring it back. -->
         <activity
@@ -66,7 +76,7 @@
                 android:value="true" />
         </service>
 
-        <!-- Finds the Chromecast and gets the screen capture; only its dialogs are visible. -->
+        <!-- Finds the Chromecast and gets the screen capture: a sheet over whatever was on screen. -->
         <activity
             android:name=".CastActivity"
             android:exported="false"
@@ -74,12 +84,14 @@
             android:launchMode="singleTask"
             android:taskAffinity="com.stastyle.fdex.cast"
             android:theme="@style/Theme.FDex.Transparent"
+            android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode" />
 
         <!-- The phone as touchpad and keyboard while DeX is on the TV. -->
         <activity
             android:name=".TouchpadActivity"
             android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:label="@string/touchpad_label"
             android:launchMode="singleTask"
             android:taskAffinity="com.stastyle.fdex.touchpad"

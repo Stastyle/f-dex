@@ -2,28 +2,34 @@ package com.stastyle.fdex;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Insets;
 import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
-import android.text.InputType;
-import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
 import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * The see-through screen between "cast" and casting: finds the Chromecast on the networks the
- * phone is on (its own hotspot included), lets the user pick one if there are several, and gets
- * the screen capture. Then {@link CastService} takes over and this closes.
+ * The cast sheet, over whatever was on screen: finds the Chromecast on the networks the phone
+ * is on (its own hotspot included), lists the devices as they answer, and gets the screen
+ * capture. Then {@link CastService} takes over and this closes.
  */
 public final class CastActivity extends Activity {
 
@@ -32,10 +38,31 @@ public final class CastActivity extends Activity {
     private static final String PREF_AUDIO_ASKED = "audio_asked";
     private static final int REQ_AUDIO = 1;
     private static final int REQ_CAPTURE = 2;
+    private static final long RISE_MS = 250;
+    private static final long LOWER_MS = 180;
+    /** The widest the sheet gets, on the open Fold. */
+    private static final int MAX_WIDTH_DP = 560;
 
-    private AlertDialog dialog;
+    private View scrim;
+    private View sheet;
+    private TextView title;
+    private TextView text;
+    private ViewGroup devices;
+    private View progress;
+    private TextView progressText;
+    private EditText address;
+    private Button primary;
+    private Button secondary;
+    private Button link;
+
+    private String lastHost;
+    private final List<CastDiscovery.Device> found = new ArrayList<>();
+    /** Counts the searches and probes; a result of one that is no longer the latest is dropped. */
+    private int search;
+    private boolean searching;
     private CastDiscovery.Device target;
     private boolean finishing;
+    private Insets bars = Insets.NONE;
 
     static Intent intent(Context c, boolean choose) {
         return new Intent(c, CastActivity.class).putExtra(EXTRA_CHOOSE, choose)
@@ -49,7 +76,38 @@ public final class CastActivity extends Activity {
             finish();  // process came back mid-flow; the user can start again
             return;
         }
+        setContentView(R.layout.activity_cast);
+        scrim = findViewById(R.id.scrim);
+        sheet = findViewById(R.id.sheet);
+        title = findViewById(R.id.sheet_title);
+        text = findViewById(R.id.sheet_text);
+        devices = findViewById(R.id.devices);
+        progress = findViewById(R.id.progress);
+        progressText = findViewById(R.id.progress_text);
+        address = findViewById(R.id.address);
+        primary = findViewById(R.id.sheet_primary);
+        secondary = findViewById(R.id.sheet_secondary);
+        link = findViewById(R.id.sheet_link);
+
+        findViewById(R.id.root).setOnApplyWindowInsetsListener((v, insets) -> {
+            bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(), sheet.getPaddingRight(),
+                    dp(12) + Math.max(bars.bottom, ime));
+            fit();
+            return WindowInsets.CONSUMED;
+        });
+        scrim.setOnClickListener(v -> done());
+        findViewById(R.id.sheet_cancel).setOnClickListener(v -> done());
+        address.setOnEditorActionListener((v, action, event) -> {
+            connect();
+            return true;
+        });
+
         SharedPreferences prefs = CastController.prefs(this);
+        lastHost = prefs.getString(CastController.PREF_HOST, null);
+        listState();
+        rise();
         if (prefs.getBoolean(CastController.PREF_AUDIO, true) && !prefs.getBoolean(PREF_AUDIO_ASKED, false)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean(PREF_AUDIO_ASKED, true).apply();
@@ -64,12 +122,27 @@ public final class CastActivity extends Activity {
         if (requestCode == REQ_AUDIO) search();
     }
 
-    /** Finds devices off the main thread; the last device is used right away if it is still there. */
+    private boolean choose() {
+        return getIntent().getBooleanExtra(EXTRA_CHOOSE, false);
+    }
+
+    /** Whether the search or probe {@code id} is still the one the sheet shows. */
+    private boolean current(int id) {
+        return id == search && !finishing && !isDestroyed();
+    }
+
+    /**
+     * Finds devices off the main thread, listing each as it answers. The last device is used
+     * right away if it is still there, and so is the only one found, unless the user asked to choose.
+     */
     private void search() {
-        boolean choose = getIntent().getBooleanExtra(EXTRA_CHOOSE, false);
-        String last = CastController.prefs(this).getString(CastController.PREF_HOST, null);
-        show(progress(getString(R.string.cast_searching)).setNegativeButton(android.R.string.cancel,
-                (d, w) -> done()));
+        int id = ++search;
+        boolean choose = choose();
+        String last = lastHost;
+        found.clear();
+        devices.removeAllViews();
+        searching = true;
+        listState();
         Context app = getApplicationContext();
         new Thread(() -> {
             // Lets screen capture start without Android's confirmation each time, and the
@@ -77,77 +150,112 @@ public final class CastActivity extends Activity {
             ShizukuShell.allowProjection(app);
             ShizukuShell.allowOverlay(app);
             CastDiscovery.Device quick = !choose && last != null ? CastDiscovery.probe(last) : null;
-            List<CastDiscovery.Device> found = quick != null ? List.of(quick) : CastDiscovery.scan(last);
-            runOnUiThread(() -> onFound(found));
+            if (quick != null) {
+                runOnUiThread(() -> {
+                    if (current(id)) capture(quick);
+                });
+                return;
+            }
+            List<CastDiscovery.Device> all = CastDiscovery.scan(last, d -> runOnUiThread(() -> {
+                if (current(id)) add(d);
+            }));
+            runOnUiThread(() -> {
+                if (current(id)) searched(all);
+            });
         }, "fdex-cast-search").start();
     }
 
-    private void onFound(List<CastDiscovery.Device> found) {
-        if (finishing || isDestroyed()) return;
-        if (found.size() == 1 && !getIntent().getBooleanExtra(EXTRA_CHOOSE, false)) {
-            capture(found.get(0));
-            return;
+    private void add(CastDiscovery.Device d) {
+        for (CastDiscovery.Device f : found) {
+            if (f.host.equals(d.host)) return;
         }
+        found.add(d);
+        boolean last = d.host.equals(lastHost);
+        String name = Hero.deviceName(d.name, d.host);
+        View row = getLayoutInflater().inflate(R.layout.cast_device, devices, false);
+        ((TextView) row.findViewById(R.id.device_name)).setText(name != null ? name : getString(R.string.cast_chromecast));
+        ((TextView) row.findViewById(R.id.device_detail)).setText(last ? getString(R.string.cast_last_used_at, d.host) : d.host);
+        row.findViewById(R.id.device_last).setVisibility(last ? View.VISIBLE : View.GONE);
+        row.setOnClickListener(v -> capture(d));
+        devices.addView(row, last ? 0 : devices.getChildCount());
+        listState();
+    }
+
+    private void searched(List<CastDiscovery.Device> all) {
+        searching = false;
+        for (CastDiscovery.Device d : all) add(d);
         if (found.isEmpty()) {
-            show(new AlertDialog.Builder(this)
-                    .setTitle(R.string.cast_none_title)
-                    .setMessage(R.string.cast_none_text)
-                    .setPositiveButton(R.string.cast_search_again, (d, w) -> search())
-                    .setNeutralButton(R.string.cast_enter_address, (d, w) -> askAddress())
-                    .setNegativeButton(android.R.string.cancel, (d, w) -> done()));
-            return;
+            noneState();
+        } else if (found.size() == 1 && !choose()) {
+            capture(found.get(0));
+        } else {
+            listState();
         }
-        String[] names = new String[found.size()];
-        for (int i = 0; i < names.length; i++) names[i] = found.get(i).toString();
-        show(new AlertDialog.Builder(this)
-                .setTitle(R.string.cast_pick_title)
-                .setItems(names, (d, i) -> capture(found.get(i)))
-                .setNeutralButton(R.string.cast_enter_address, (d, w) -> askAddress())
-                .setNegativeButton(android.R.string.cancel, (d, w) -> done()));
+    }
+
+    /** The devices found so far, and while the search goes on, that it does. */
+    private void listState() {
+        boolean any = !found.isEmpty();
+        progressText.setText(any ? R.string.cast_still_looking : R.string.cast_searching);
+        setButton(link, R.string.cast_enter_address, v -> askAddress());
+        show(R.string.cast_pick_title, any ? devices : null, searching ? progress : null, link);
+    }
+
+    private void noneState() {
+        text.setText(R.string.cast_none_text);
+        text.setTextColor(getColor(R.color.text_secondary));
+        setButton(primary, R.string.cast_search_again, v -> search());
+        setButton(secondary, R.string.cast_enter_address, v -> askAddress());
+        show(R.string.cast_none_title, text, primary, secondary);
     }
 
     private void askAddress() {
-        EditText address = new EditText(this);
-        address.setInputType(InputType.TYPE_CLASS_PHONE);  // digits and dots
-        address.setHint("192.168.43.100");
-        address.setText(CastController.prefs(this).getString(CastController.PREF_HOST, ""));
-        address.setSingleLine();
-        LinearLayout box = new LinearLayout(this);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(address, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        show(new AlertDialog.Builder(this)
-                .setTitle(R.string.cast_enter_address)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, (d, w) -> probe(address.getText().toString().trim()))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> done()));
+        askAddress(null);
     }
 
-    private void probe(String host) {
-        if (host.isEmpty()) {
-            done();
-            return;
+    /** The address field, under {@code error} if the last address did not answer. */
+    private void askAddress(String error) {
+        search++;  // the search's late answers are not listed any more
+        searching = false;
+        if (error != null) {
+            text.setText(error);
+            text.setTextColor(getColor(R.color.error));
         }
-        show(progress(getString(R.string.cast_connecting_to, host)));
+        if (address.length() == 0 && lastHost != null) address.setText(lastHost);
+        address.setSelection(address.length());
+        setButton(primary, R.string.cast_connect, v -> connect());
+        show(R.string.cast_address_title, error != null ? text : null, address, primary);
+        address.requestFocus();
+        address.post(() -> getSystemService(InputMethodManager.class).showSoftInput(address, 0));
+    }
+
+    private void connect() {
+        String host = address.getText().toString().trim();
+        if (host.isEmpty()) return;
+        hideKeyboard();
+        int id = ++search;
+        progressText.setText(getString(R.string.cast_connecting_to, host));
+        show(R.string.cast_pick_title, progress);
         new Thread(() -> {
             CastDiscovery.Device d = CastDiscovery.probe(host);
             runOnUiThread(() -> {
-                if (finishing || isDestroyed()) return;
+                if (!current(id)) return;
                 if (d != null) {
                     capture(d);
-                } else {
-                    Toast.makeText(this, getString(R.string.cast_not_found_at, host), Toast.LENGTH_LONG).show();
-                    askAddress();
+                    return;
                 }
+                askAddress(getString(R.string.cast_not_found_at, host));
             });
         }, "fdex-cast-probe").start();
     }
 
     /** Asks Android for the whole screen (no single-app choice); the result goes to the service. */
     private void capture(CastDiscovery.Device device) {
+        if (target != null) return;
+        search++;
         target = device;
-        dismiss();
+        hideKeyboard();
+        lower(null);
         MediaProjectionManager mpm = getSystemService(MediaProjectionManager.class);
         startActivityForResult(mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()),
                 REQ_CAPTURE);
@@ -163,44 +271,75 @@ public final class CastActivity extends Activity {
         done();
     }
 
-    private AlertDialog.Builder progress(String text) {
-        LinearLayout row = new LinearLayout(this);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        row.setPadding(pad, pad, pad, pad / 2);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(new ProgressBar(this));
-        TextView label = new TextView(this);
-        label.setText(text);
-        label.setPadding(pad, 0, 0, 0);
-        row.addView(label);
-        return new AlertDialog.Builder(this).setView(row);
+    /**
+     * The title and the given parts of the sheet (nulls skipped); the other parts hide. Each
+     * part changes at most once, so the sheet's layout animation does not flicker.
+     */
+    private void show(int titleText, View... parts) {
+        title.setText(titleText);
+        List<View> shown = Arrays.asList(parts);
+        for (View v : new View[]{text, devices, progress, address, primary, secondary, link}) {
+            v.setVisibility(shown.contains(v) ? View.VISIBLE : View.GONE);
+        }
     }
 
-    private void show(AlertDialog.Builder b) {
-        if (finishing || isDestroyed()) return;
-        dismiss();
-        dialog = b.setOnCancelListener(d -> done()).create();
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
+    private void setButton(Button b, int label, View.OnClickListener click) {
+        b.setText(label);
+        b.setOnClickListener(click);
     }
 
-    private void dismiss() {
-        if (dialog == null) return;
-        dialog.setOnCancelListener(null);
-        dialog.setOnDismissListener(null);
-        dialog.dismiss();
-        dialog = null;
-    }
-
-    private void done() {
-        finishing = true;
-        dismiss();
-        finish();
+    /** Full width on the phone, a centred column on the open Fold, clear of side bars. */
+    private void fit() {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheet.getLayoutParams();
+        lp.width = getResources().getConfiguration().screenWidthDp > MAX_WIDTH_DP
+                ? dp(MAX_WIDTH_DP) : ViewGroup.LayoutParams.MATCH_PARENT;
+        lp.leftMargin = bars.left;
+        lp.rightMargin = bars.right;
+        sheet.setLayoutParams(lp);
     }
 
     @Override
-    protected void onDestroy() {
-        dismiss();
-        super.onDestroy();
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        fit();
+    }
+
+    private void rise() {
+        sheet.setTranslationY(getResources().getDisplayMetrics().heightPixels);
+        sheet.post(() -> {
+            scrim.animate().alpha(1).setDuration(RISE_MS).start();
+            sheet.animate().translationY(0).setDuration(RISE_MS)
+                    .setInterpolator(new DecelerateInterpolator(2f)).start();
+        });
+    }
+
+    private void lower(Runnable then) {
+        scrim.animate().alpha(0).setDuration(LOWER_MS).start();
+        var slide = sheet.animate().translationY(sheet.getHeight()).setDuration(LOWER_MS)
+                .setInterpolator(new AccelerateInterpolator());
+        if (then != null) slide.withEndAction(then);
+        slide.start();
+    }
+
+    private void hideKeyboard() {
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(), 0);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        done();
+    }
+
+    private void done() {
+        if (finishing) return;
+        finishing = true;
+        search++;
+        hideKeyboard();
+        lower(this::finish);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }

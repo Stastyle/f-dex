@@ -153,13 +153,23 @@ final class DexController {
     }
 
     private Future<?> push(IFdexDisplay l, Sink to) {
+        int ime = imePolicy(to);
         return worker.submit(() -> {
             try {
                 l.setSurface(to.surface(), to.width(), to.height(), to.dpi());
+                l.setImePolicy(ime);
             } catch (Exception e) {
                 Log.w(TAG, "setSurface failed: " + e);
             }
         });
+    }
+
+    /**
+     * On the TV, a text field in DeX brings up the phone's keyboard, as the touchpad's does,
+     * instead of one on the TV that nothing can type on; on the phone it shows inside DeX.
+     */
+    private int imePolicy(Sink to) {
+        return to == tv ? FdexDisplayService.IME_ON_PHONE : FdexDisplayService.IME_LOCAL;
     }
 
     /**
@@ -303,6 +313,42 @@ final class DexController {
         }
     }
 
+    /** Plugs in the virtual keyboard (see VirtualKeyboard) for what injected keys cannot type. */
+    void keyboardOn() {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        worker.execute(() -> {
+            try {
+                if (!l.keyboardOn()) Log.w(TAG, "no virtual keyboard, English only: " + l.lastError());
+            } catch (Exception e) {
+                Log.w(TAG, "keyboardOn failed: " + e);
+            }
+        });
+    }
+
+    /** Reports of the virtual keyboard, in order with the keys injected before and after them. */
+    void keyboardReports(byte[] reports) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        try {
+            l.keyboardReports(reports);
+        } catch (Exception e) {
+            Log.w(TAG, "keyboardReports failed: " + e);
+        }
+    }
+
+    void keyboardOff() {
+        IFdexDisplay l = link;
+        if (l == null) return;
+        worker.execute(() -> {
+            try {
+                l.keyboardOff();
+            } catch (Exception e) {
+                Log.w(TAG, "keyboardOff failed: " + e);
+            }
+        });
+    }
+
     private void connect() {
         lastError = null;
         setState(State.CONNECTING);
@@ -337,12 +383,14 @@ final class DexController {
         }
         link = l;
         Sink to = sink();
+        int ime = imePolicy(to);
         worker.execute(() -> {
             int id;
             String err;
             try {
                 id = l.start(to.surface(), to.width(), to.height(), to.dpi());
                 err = id < 0 ? "start_failed: " + l.lastError() : null;
+                if (id >= 0) l.setImePolicy(ime);
             } catch (Exception e) {
                 id = -1;
                 err = "start_failed: " + e;
@@ -436,9 +484,10 @@ final class DexController {
         pointer.hide();
         pointer = null;
         IFdexDisplay l = link;
-        if (l == null) return;  // stop() unplugs the mouse with the display
+        if (l == null) return;  // stop() unplugs the mouse and keyboard with the display
         worker.execute(() -> {
             try {
+                l.keyboardOff();
                 l.mouseOff();
             } catch (Exception e) {
                 Log.w(TAG, "mouseOff failed: " + e);

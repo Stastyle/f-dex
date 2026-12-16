@@ -56,4 +56,24 @@ interface IFdexDisplay {
      * refused. A new call ends the previous capture.
      */
     ParcelFileDescriptor soundOn(int rate) = 13;
+
+    /**
+     * Where the keyboard of a text field in DeX shows: on the DeX display itself
+     * (FdexDisplayService.IME_LOCAL) or on the phone's screen (IME_ON_PHONE).
+     */
+    void setImePolicy(int policy) = 14;
+
+    /**
+     * Plugs in a virtual keyboard (VirtualKeyboard) tied to the display, for the characters
+     * injected keys cannot type; false, with the reason in {@link #lastError}, if Android or the
+     * kernel refused it.
+     */
+    boolean keyboardOn() = 15;
+    /**
+     * Reports of the virtual keyboard, VirtualKeyboard.REPORT_SIZE bytes each, sent in order; keys
+     * injected right after them wait for them.
+     */
+    oneway void keyboardReports(in byte[] reports) = 16;
+    /** Unplugs the virtual keyboard. */
+    oneway void keyboardOff() = 17;
 }

@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">F-Dex</string>
-    <string name="tagline">Samsung DeX on the phone\'s own screen</string>
+    <string name="tagline">DeX on the phone\'s own screen</string>
     <string name="dex_label">DeX</string>
+    <string name="version">Version %1$s</string>
 
+    <!-- Quick-settings tiles. -->
     <string name="tile_label">DeX</string>
     <string name="tile_on">On</string>
     <string name="tile_off">Off</string>
     <string name="tile_connecting">Starting…</string>
+    <string name="cast_tile_label">Cast</string>
+    <string name="toast_tile_exists">The DeX button is already in quick settings.</string>
+    <string name="toast_cast_tile_exists">The Cast button is already in quick settings.</string>
 
+    <!-- Notifications. -->
     <string name="channel_name">DeX on the phone</string>
     <string name="channel_description">Shown while the DeX desktop is running on the phone\'s screen.</string>
     <string name="notif_on">DeX is running</string>
@@ -17,66 +23,18 @@
     <string name="notif_on_tv">DeX is on the TV</string>
     <string name="notif_text_tv">Tap to use the phone as a touchpad</string>
     <string name="action_stop">Stop</string>
-
-    <string name="toast_failed">DeX did not start: %1$s</string>
-    <string name="error_shizuku_down">Shizuku is not running. Start it in the Shizuku app.</string>
-    <string name="error_shizuku_denied">F-Dex is not allowed in Shizuku. Allow it in the Shizuku app.</string>
-    <string name="error_shizuku_missing">Shizuku is not installed.</string>
-
-    <string name="status_shizuku">Shizuku: %1$s</string>
-    <string name="status_dex">DeX: %1$s</string>
-    <string name="status_error">Last error: %1$s</string>
-    <string name="shizuku_down">not running</string>
-    <string name="shizuku_ready">ready</string>
-    <string name="shizuku_needs_permission">running, F-Dex not allowed yet</string>
-    <string name="dex_on">on (display %1$d)</string>
-    <string name="dex_connecting">starting…</string>
-    <string name="dex_off">off</string>
-
-    <string name="button_start">Open DeX</string>
-    <string name="button_stop">Stop DeX</string>
-    <string name="button_grant_shizuku">Allow F-Dex in Shizuku</string>
-    <string name="button_open_shizuku">Open Shizuku</string>
-    <string name="button_add_tile">Add the DeX button to quick settings</string>
-    <string name="toast_tile_exists">The DeX button is already in quick settings.</string>
-
-    <string name="density_title">Desktop size</string>
-    <string name="density_extra_compact">Extra compact (most on screen, for a big TV)</string>
-    <string name="density_compact">Compact (more on screen)</string>
-    <string name="density_normal">Normal</string>
-    <string name="density_large">Large</string>
-
-    <string name="help_title">How to use</string>
-    <string name="help">1. Shizuku has to be running.\n2. Add the DeX button to quick settings and tap it.\n3. The first time, Android asks which app shows the desktop: pick \"One UI Home\", then \"Always\".\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap the button again or \"Stop\" in the notification. Open windows move to the phone screen.</string>
-
-    <string name="cast_section_title">Cast to a TV</string>
-    <string name="cast_tile_label">Cast</string>
     <string name="cast_channel_name">Casting</string>
     <string name="cast_channel_description">Shown while the screen is cast to a TV.</string>
     <string name="cast_notif_on">Casting to %1$s</string>
     <string name="cast_notif_connecting">Connecting to %1$s…</string>
     <string name="cast_notif_text">The TV shows this phone\'s screen</string>
     <string name="cast_notif_text_dex">The TV shows DeX. Tap for the touchpad</string>
-    <string name="cast_searching">Looking for a Chromecast…</string>
-    <string name="cast_none_title">No Chromecast found</string>
-    <string name="cast_none_text">Make sure the Chromecast is on and connected to this phone\'s hotspot or to the same Wi-Fi, then search again.</string>
-    <string name="cast_search_again">Search again</string>
-    <string name="cast_enter_address">Enter address</string>
-    <string name="cast_pick_title">Cast to</string>
-    <string name="cast_connecting_to">Connecting to %1$s…</string>
-    <string name="cast_not_found_at">No Chromecast answers at %1$s</string>
-    <string name="status_cast">Cast: %1$s</string>
-    <string name="cast_on">casting to %1$s</string>
-    <string name="cast_connecting">connecting to %1$s…</string>
-    <string name="cast_off">off</string>
-    <string name="button_cast">Cast the screen</string>
-    <string name="button_cast_choose">Cast to another device…</string>
-    <string name="button_cast_stop">Stop casting</string>
-    <string name="button_add_cast_tile">Add the Cast button to quick settings</string>
-    <string name="toast_cast_tile_exists">The Cast button is already in quick settings.</string>
-    <string name="cast_audio">Play the sound on the TV</string>
-    <string name="cast_dex">Show DeX on the TV (the phone stays free)</string>
-    <string name="cast_help">Works over the phone\'s own hotspot too, where Android\'s screen casting finds nothing:\n1. Turn the hotspot on and connect the Chromecast to it (once, in the Google Home app).\n2. Tap Cast. F-Dex finds the Chromecast and the TV gets its own DeX desktop at full HD, sound included, while the phone stays a phone. Tap the notification to use the phone as a touchpad.\n3. With Shizuku running, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with \"Show DeX on the TV\" off, the TV shows the phone\'s screen instead. Apps that block screen capture (some with DRM video) show black on the TV.</string>
+
+    <!-- Failures. -->
+    <string name="toast_failed">DeX did not start: %1$s</string>
+    <string name="error_shizuku_down">Shizuku is not running. Start it in the Shizuku app.</string>
+    <string name="error_shizuku_denied">F-Dex is not allowed in Shizuku. Allow it in the Shizuku app.</string>
+    <string name="error_shizuku_missing">Shizuku is not installed.</string>
     <string name="error_cast_connect_failed">Could not reach the Chromecast.</string>
     <string name="error_cast_launch_failed">The Chromecast did not start screen mirroring.</string>
     <string name="error_cast_rejected">The Chromecast refused the video stream.</string>
@@ -85,12 +43,121 @@
     <string name="error_cast_no_projection">Screen capture was not allowed.</string>
     <string name="error_cast_dex_ended">DeX was stopped, so casting ended.</string>
 
-    <string name="button_touchpad">Use the phone as a touchpad</string>
-    <string name="touchpad_label">Touchpad</string>
-    <string name="touchpad_hint">Move with one finger and tap to click. Two fingers: tap for a right click, drag to scroll. Touch and hold to drag.</string>
-    <string name="touchpad_back">Back</string>
-    <string name="touchpad_keyboard">Keyboard</string>
-    <string name="touchpad_cannot_type">Only English letters, digits and symbols can be typed from here. For Hebrew, use the DeX keyboard on the TV.</string>
+    <!-- Main screen: the top card. -->
+    <string name="hero_status_off">Off</string>
+    <string name="hero_status_starting">Starting…</string>
+    <string name="hero_status_on_phone">On · this screen</string>
+    <string name="hero_status_connecting">Connecting…</string>
+    <string name="hero_status_casting_sound">Casting · %1$dp · sound on the TV</string>
+    <string name="hero_status_casting_quiet">Casting · %1$dp · no sound</string>
+    <string name="hero_idle_title">Where should DeX run?</string>
+    <string name="hero_idle_text">On this phone\'s screen, or on a TV through a Chromecast.</string>
+    <string name="hero_idle_text_setup">Casting to a TV works now, as a mirror of the phone. Finish the setup above for DeX.</string>
+    <string name="hero_starting_title">Starting DeX…</string>
+    <string name="hero_starting_text">The first time, Android asks which app shows the desktop: pick One UI Home, then Always.</string>
+    <string name="hero_phone_title">DeX is on this screen</string>
+    <string name="hero_phone_text">Swipe home to use the phone; DeX keeps running. The notification brings it back.</string>
+    <string name="hero_connecting_title">Connecting to %1$s…</string>
+    <string name="hero_connecting_text">Waking the Chromecast. This can take a few seconds.</string>
+    <string name="hero_tv_title">DeX on %1$s</string>
+    <string name="hero_tv_text">The phone is free. The touchpad moves the pointer on the TV.</string>
+    <string name="hero_mirror_title">Casting to %1$s</string>
+    <string name="hero_mirror_text">The TV shows this phone\'s screen.</string>
+    <string name="the_tv">the TV</string>
+    <string name="button_on_this_screen">On this screen</string>
+    <string name="button_on_tv">On the TV</string>
+    <string name="button_on_tv_named">On the TV · %1$s</string>
+    <string name="button_another_device">Another device…</string>
+    <string name="button_back_to_dex">Back to DeX</string>
+    <string name="button_stop_dex">Stop DeX</string>
+    <string name="button_move_to_tv">Show it on the TV</string>
+    <string name="button_touchpad">Touchpad</string>
+    <string name="button_stop_casting">Stop casting</string>
+    <string name="button_cancel">Cancel</string>
 
-    <string name="version">Version %1$s</string>
+    <!-- Main screen: setup. -->
+    <string name="setup_title">Set up once</string>
+    <string name="setup_text">DeX on this screen needs Shizuku. Casting to a TV works without it, as a mirror of the phone.</string>
+    <string name="setup_step_running">Shizuku is running</string>
+    <string name="setup_step_allow">Allow F-Dex in Shizuku</string>
+    <string name="setup_step_tile">Add the DeX button to quick settings</string>
+    <string name="setup_get">Get</string>
+    <string name="setup_open">Open</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_add">Add</string>
+    <string name="step_done">Done</string>
+
+    <!-- Main screen: settings. -->
+    <string name="settings_title">Settings</string>
+    <string name="density_title">Desktop size</string>
+    <string name="density_tiny">Tiny</string>
+    <string name="density_small">Small</string>
+    <string name="density_normal">Normal</string>
+    <string name="density_large">Large</string>
+    <string name="density_hint_tiny">The most on screen, for a big TV</string>
+    <string name="density_hint_small">More on screen</string>
+    <string name="density_hint_normal">The usual size</string>
+    <string name="density_hint_large">Bigger text and icons</string>
+    <string name="sound_title">Sound on the TV</string>
+    <string name="sound_text">Plays the phone\'s sound on the TV</string>
+    <string name="separate_title">Separate DeX on the TV</string>
+    <string name="separate_text">The phone stays free</string>
+    <string name="separate_text_setup">Needs Shizuku; until then the TV mirrors the phone</string>
+    <string name="qs_title">Quick settings</string>
+    <string name="qs_text">Buttons in the notification shade</string>
+    <string name="chip_added">%1$s ✓</string>
+    <string name="chip_add">%1$s +</string>
+    <string name="chip_added_description">%1$s button: in quick settings</string>
+    <string name="chip_add_description">Add the %1$s button to quick settings</string>
+    <string name="help_row">How it works</string>
+
+    <!-- How it works. -->
+    <string name="help_title">How it works</string>
+    <string name="back">Back</string>
+    <string name="help_dex_title">DeX on this screen</string>
+    <string name="help_dex_text">1. Shizuku has to be running, with F-Dex allowed in it.\n2. Tap On this screen, or the DeX button in quick settings.\n3. The first time, Android asks which app shows the desktop: pick One UI Home, then Always.\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap Stop DeX, the DeX button, or Stop in the notification. Open windows move to the phone screen.</string>
+    <string name="help_tv_title">DeX on a TV</string>
+    <string name="help_tv_text">Works with a Chromecast on the same Wi-Fi, and on this phone\'s own hotspot too, where Android\'s screen casting finds nothing.\n1. For the hotspot, turn it on and connect the Chromecast to it once, in the Google Home app.\n2. Tap On the TV. F-Dex finds the Chromecast, and the TV gets its own DeX desktop in full HD, with sound, while the phone stays a phone.\n3. With Shizuku, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with Separate DeX on the TV off, the TV shows the phone\'s screen instead.</string>
+    <string name="help_touchpad_title">The touchpad</string>
+    <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
+    <string name="help_trouble_title">If something goes wrong</string>
+    <string name="help_trouble_text">No Chromecast found: make sure it is on and on the same network or hotspot, then search again or enter its address.\nDeX does not start: open Shizuku and check that it is running. After the phone restarts, Shizuku has to be started again.\nThe TV shows black: the app on screen blocks screen capture, as some video apps do.</string>
+
+    <!-- The cast sheet. -->
+    <string name="cast_pick_title">Cast to</string>
+    <string name="cast_searching">Looking for a Chromecast…</string>
+    <string name="cast_still_looking">Still looking…</string>
+    <string name="cast_last_used_at">Last used · %1$s</string>
+    <string name="cast_chromecast">Chromecast</string>
+    <string name="cast_none_title">No Chromecast found</string>
+    <string name="cast_none_text">Make sure the Chromecast is on and connected to this phone\'s hotspot or to the same Wi-Fi, then search again.</string>
+    <string name="cast_search_again">Search again</string>
+    <string name="cast_enter_address">Enter an address</string>
+    <string name="cast_address_title">Chromecast address</string>
+    <string name="cast_address_hint">e.g. 192.168.43.100</string>
+    <string name="cast_connect">Connect</string>
+    <string name="cast_connecting_to">Connecting to %1$s…</string>
+    <string name="cast_not_found_at">No Chromecast answers at %1$s</string>
+
+    <!-- The touchpad. -->
+    <string name="touchpad_label">Touchpad</string>
+    <string name="touchpad_hint">1 finger: move · tap: click · 2 fingers: scroll</string>
+    <string name="touchpad_click">Click</string>
+    <string name="touchpad_right_click">Right click</string>
+    <string name="touchpad_back">Back</string>
+    <string name="touchpad_home">Home</string>
+    <string name="touchpad_recents">Recents</string>
+    <string name="touchpad_keyboard">Keyboard</string>
+    <string name="touchpad_close">Close</string>
+    <string name="touchpad_more">More options</string>
+    <string name="touchpad_not_on_tv">DeX is not on a TV. Cast it first.</string>
+    <string name="touchpad_cannot_type">Some characters, such as emoji, can\'t be typed on the TV from here.</string>
+
+    <!-- Launcher shortcuts (long-press the app icon). -->
+    <string name="shortcut_dex_short">DeX</string>
+    <string name="shortcut_dex_long">DeX on this screen</string>
+    <string name="shortcut_tv_short">DeX on TV</string>
+    <string name="shortcut_tv_long">DeX on the TV</string>
+    <string name="shortcut_touchpad_short">Touchpad</string>
+    <string name="shortcut_touchpad_long">Touchpad for the TV</string>
 </resources>

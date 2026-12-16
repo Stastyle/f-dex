@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0B1424</color>
+    <color name="card">#14203A</color>
+    <color name="card_stroke">#21304E</color>
+    <color name="hero_top">#1B3562</color>
+    <color name="text">#EAF1FB</color>
+    <color name="text_secondary">#9AA8BF</color>
+    <color name="primary">#4FC3F7</color>
+    <color name="on_primary">#0B1424</color>
+    <color name="secondary_fill">#22304D</color>
+    <color name="disabled_fill">#1C2840</color>
+    <color name="disabled_text">#5D6A82</color>
+    <color name="ripple">#334FC3F7</color>
+    <color name="dot_off">#6E7A90</color>
+    <color name="dot_busy">#FFC24A</color>
+    <color name="dot_on">#3DDC84</color>
+    <color name="warning_bg">#3A2D12</color>
+    <color name="warning_text">#FFD58A</color>
+    <color name="error">#FF8A80</color>
+    <color name="chip_on_bg">#173A2A</color>
+    <color name="chip_on_text">#7CE0A6</color>
+    <color name="pad">#101A2E</color>
+    <color name="pad_dots">#26344F</color>
+</resources>

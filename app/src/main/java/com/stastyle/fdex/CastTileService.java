@@ -8,7 +8,18 @@ import android.service.quicksettings.TileService;
 public final class CastTileService extends TileService implements CastController.Listener {
 
     @Override
+    public void onTileAdded() {
+        Tiles.setAdded(this, CastTileService.class, true);
+    }
+
+    @Override
+    public void onTileRemoved() {
+        Tiles.setAdded(this, CastTileService.class, false);
+    }
+
+    @Override
     public void onStartListening() {
+        Tiles.setAdded(this, CastTileService.class, true);  // shown, so it is there
         CastController.get(this).addListener(this);
         refresh();
     }

@@ -16,8 +16,11 @@ public class VirtualMouseTest {
 
     @Test
     public void reportMatchesTheDescriptor() {
-        // Short items only: the bits of all Input items, per Report Size x Report Count.
-        byte[] d = VirtualMouse.DESCRIPTOR;
+        assertEquals(VirtualMouse.report7(0, 0, 0, 0, 0).length * 8, inputBits(VirtualMouse.DESCRIPTOR));
+    }
+
+    /** The bits of all Input items of a descriptor of short items, per Report Size x Report Count. */
+    static int inputBits(byte[] d) {
         int size = 0, count = 0, bits = 0;
         for (int i = 0; i < d.length; ) {
             int prefix = d[i] & 0xFF;
@@ -33,7 +36,7 @@ public class VirtualMouseTest {
             }
             i += 1 + n;
         }
-        assertEquals(VirtualMouse.report7(0, 0, 0, 0, 0).length * 8, bits);
+        return bits;
     }
 
     @Test
@@ -46,9 +49,9 @@ public class VirtualMouseTest {
 
     @Test
     public void create2HasTheKernelLayout() {
-        byte[] e = VirtualMouse.create2();
+        byte[] e = Uhid.create2(VirtualMouse.NAME, VirtualMouse.PHYS, VirtualMouse.DESCRIPTOR, 0);
         ByteBuffer b = ByteBuffer.wrap(e).order(ByteOrder.LITTLE_ENDIAN);
-        assertEquals(280, VirtualMouse.CREATE2_HEADER);
+        assertEquals(280, Uhid.CREATE2_HEADER);
         assertEquals(280 + VirtualMouse.DESCRIPTOR.length, e.length);
         assertEquals(11, b.getInt(0));                                   // UHID_CREATE2
         assertEquals(VirtualMouse.NAME, cString(e, 4, 128));
@@ -56,20 +59,27 @@ public class VirtualMouseTest {
         assertEquals("", cString(e, 196, 64));                           // uniq
         assertEquals(VirtualMouse.DESCRIPTOR.length, b.getShort(260));   // rd_size
         assertEquals(3, b.getShort(262));                                // BUS_USB
+        assertEquals(0, b.getInt(276));                                  // country
         assertArrayEquals(VirtualMouse.DESCRIPTOR, Arrays.copyOfRange(e, 280, e.length));
     }
 
     @Test
     public void input2CarriesTheReport() {
         byte[] r = VirtualMouse.report7(1, 0, 0, 0, 0);
-        byte[] e = VirtualMouse.input2(r);
+        byte[] e = Uhid.input2(r);
         ByteBuffer b = ByteBuffer.wrap(e).order(ByteOrder.LITTLE_ENDIAN);
         assertEquals(12, b.getInt(0));                                   // UHID_INPUT2
         assertEquals(r.length, b.getShort(4));
         assertArrayEquals(r, Arrays.copyOfRange(e, 6, e.length));
     }
 
-    private static String cString(byte[] b, int at, int size) {
+    @Test
+    public void androidDescriptorIsKnownBeforehand() {
+        // As Android gave the virtual mouse on the Fold.
+        assertEquals("f08476f123f40aaa6cdf88ceda62e00b86b8c7cc", Uhid.androidDescriptor(VirtualMouse.NAME));
+    }
+
+    static String cString(byte[] b, int at, int size) {
         int end = at;
         while (end < at + size && b[end] != 0) end++;
         for (int i = end; i < at + size; i++) assertEquals(0, b[i]);

@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
+import android.hardware.input.InputManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
@@ -28,7 +29,8 @@ import android.view.WindowManager;
  * DeX's own windows can cover that arrow. It shows from the touchpad's first move until the
  * touchpad is left, so a real mouse on DeX never has a second, idle arrow next to its own.
  *
- * <p>Keys go into DeX as injected key events either way. Main thread.
+ * <p>Keys go into DeX as injected key events either way, and characters beyond English through a
+ * virtual keyboard while the touchpad's keyboard is in use. Main thread.
  */
 final class TvPointer {
 
@@ -53,6 +55,8 @@ final class TvPointer {
     private boolean mouse;
     /** Fractions of a mouse count or wheel notch, sent with the next report. */
     private float restX, restY, restWheel, restPan;
+    /** The virtual keyboard is plugged in, or on its way. */
+    private boolean keyboard;
 
     TvPointer(Context app, DexController dex, int displayId, int width, int height) {
         this.app = app;
@@ -227,16 +231,68 @@ final class TvPointer {
         dex.injectKey(new KeyEvent(ev));
     }
 
+    /** Plugs in the virtual keyboard, for typing beyond English, until {@link #keyboardOff}. */
+    void keyboardOn() {
+        if (keyboard) return;
+        keyboard = true;
+        dex.keyboardOn();
+    }
+
+    void keyboardOff() {
+        if (!keyboard) return;
+        keyboard = false;
+        dex.keyboardOff();
+    }
+
     /**
-     * Types {@code text} into the focused field in DeX as key presses; false if it holds
-     * characters a keyboard cannot type (Hebrew, emoji), which are then skipped.
+     * Types {@code text} into the focused field in DeX as key presses: injected ones for English,
+     * the virtual keyboard's for what its layout has (Hebrew). False if it holds characters
+     * neither can type (emoji), which are then skipped.
      */
     boolean type(CharSequence text) {
-        KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
-                .getEvents(text.toString().toCharArray());
-        if (events == null) return false;
-        for (KeyEvent e : events) dex.injectKey(e);
-        return true;
+        KeyCharacterMap injected = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        KeyCharacterMap layout = null;
+        boolean all = true;
+        char[] one = new char[1];
+        for (int i = 0; i < text.length(); i++) {
+            one[0] = text.charAt(i);
+            KeyEvent[] events = injected.getEvents(one);
+            if (events != null) {
+                for (KeyEvent e : events) dex.injectKey(e);
+                continue;
+            }
+            if (layout == null) layout = keyboardLayout();
+            byte[] reports = layout != null ? reports(layout.getEvents(one)) : null;
+            if (reports != null) {
+                dex.keyboardReports(reports);
+            } else {
+                all = false;
+            }
+        }
+        return all;
+    }
+
+    /** The layout Android gave the virtual keyboard; null until it has it. */
+    private KeyCharacterMap keyboardLayout() {
+        if (!keyboard) return null;
+        InputManager im = app.getSystemService(InputManager.class);
+        for (int id : im.getInputDeviceIds()) {
+            InputDevice d = im.getInputDevice(id);
+            if (d != null && VirtualKeyboard.NAME.equals(d.getName())) return d.getKeyCharacterMap();
+        }
+        return null;
+    }
+
+    /** The virtual keyboard's reports for key events; null if it has no key for one of them. */
+    private static byte[] reports(KeyEvent[] events) {
+        if (events == null) return null;
+        int[] keyCodes = new int[events.length];
+        boolean[] down = new boolean[events.length];
+        for (int i = 0; i < events.length; i++) {
+            keyCodes[i] = events[i].getKeyCode();
+            down[i] = events[i].getAction() == KeyEvent.ACTION_DOWN;
+        }
+        return VirtualKeyboard.reports(keyCodes, down);
     }
 
     /** A white arrow with a dark outline, its tip at the view's top-left corner. */

@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- No action bar: the main screen draws its own title under the logo. -->
+    <!-- No action bar: each screen draws its own header. Edge to edge, with light or dark bar icons. -->
     <style name="Theme.FDex" parent="@android:style/Theme.DeviceDefault.DayNight">
-        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorAccent">@color/primary</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
     </style>
 
     <!-- Black, no bars, drawn under the camera cutout: the DeX display covers all of it. -->
@@ -15,11 +20,12 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Nothing but the cast dialogs over whatever was on screen. -->
+    <!-- The cast sheet over whatever was on screen; the sheet draws its own dimming. -->
     <style name="Theme.FDex.Transparent" parent="Theme.FDex">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
