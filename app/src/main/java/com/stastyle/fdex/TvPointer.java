@@ -250,6 +250,14 @@ final class TvPointer {
      * neither can type (emoji), which are then skipped.
      */
     boolean type(CharSequence text) {
+        return type(app, dex, keyboard, text);
+    }
+
+    /**
+     * Types {@code text} as {@link #type(CharSequence)} does, for the touchpad and a computer
+     * alike; {@code keyboard} is true once the virtual keyboard was plugged in. Any thread.
+     */
+    static boolean type(Context app, DexController dex, boolean keyboard, CharSequence text) {
         KeyCharacterMap injected = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
         KeyCharacterMap layout = null;
         boolean all = true;
@@ -261,7 +269,7 @@ final class TvPointer {
                 for (KeyEvent e : events) dex.injectKey(e);
                 continue;
             }
-            if (layout == null) layout = keyboardLayout();
+            if (layout == null && keyboard) layout = keyboardLayout(app);
             byte[] reports = layout != null ? reports(layout.getEvents(one)) : null;
             if (reports != null) {
                 dex.keyboardReports(reports);
@@ -273,8 +281,7 @@ final class TvPointer {
     }
 
     /** The layout Android gave the virtual keyboard; null until it has it. */
-    private KeyCharacterMap keyboardLayout() {
-        if (!keyboard) return null;
+    private static KeyCharacterMap keyboardLayout(Context app) {
         InputManager im = app.getSystemService(InputManager.class);
         for (int id : im.getInputDeviceIds()) {
             InputDevice d = im.getInputDevice(id);

@@ -24,13 +24,16 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 import rikka.shizuku.Shizuku;
 
 /**
  * The main screen: a card with where DeX is and what to do next, the one-time Shizuku setup
  * while it is needed, and the settings.
  */
-public final class MainActivity extends Activity implements DexController.Listener, CastController.Listener {
+public final class MainActivity extends Activity
+        implements DexController.Listener, CastController.Listener, PcController.Listener {
 
     private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
     private static final String SHIZUKU_STORE = "https://play.google.com/store/apps/details?id=" + SHIZUKU_PACKAGE;
@@ -45,14 +48,17 @@ public final class MainActivity extends Activity implements DexController.Listen
 
     private DexController dex;
     private CastController cast;
+    private PcController pc;
     private View setup;
     private View heroDot;
     private TextView heroStatus;
     private TextView heroTitle;
+    private TextView heroPin;
     private TextView heroText;
     private TextView heroError;
     private Button heroPrimary;
     private Button heroSecondary;
+    private Button heroThird;
     private Button heroLink;
     private TextView densityHint;
     private Switch separate;
@@ -70,7 +76,7 @@ public final class MainActivity extends Activity implements DexController.Listen
     private final SharedPreferences.OnSharedPreferenceChangeListener tilesChanged =
             (prefs, key) -> refresh();  // the setup step and the chips
 
-    /** A user-facing line for a failure reason from DexController or CastController {@code lastError()}. */
+    /** A user-facing line for a failure reason from a DexController, CastController or PcController {@code lastError()}. */
     static String describe(Context c, String reason) {
         if (reason == null) return "";
         if (reason.equals(ShizukuLink.UNAVAILABLE)) return c.getString(R.string.error_shizuku_down);
@@ -82,6 +88,8 @@ public final class MainActivity extends Activity implements DexController.Listen
         if (reason.startsWith(CastController.CONNECTION_LOST)) return c.getString(R.string.error_cast_connection_lost);
         if (reason.startsWith(CastController.NO_PROJECTION)) return c.getString(R.string.error_cast_no_projection);
         if (reason.startsWith(CastController.DEX_ENDED)) return c.getString(R.string.error_cast_dex_ended);
+        if (reason.equals(PcController.SERVER_FAILED)) return c.getString(R.string.error_pc_server);
+        if (reason.equals(PcController.IDLE)) return c.getString(R.string.error_pc_idle);
         return reason;
     }
 
@@ -91,14 +99,17 @@ public final class MainActivity extends Activity implements DexController.Listen
         setContentView(R.layout.activity_main);
         dex = DexController.get(this);
         cast = CastController.get(this);
+        pc = PcController.get(this);
         setup = findViewById(R.id.setup);
         heroDot = findViewById(R.id.hero_dot);
         heroStatus = findViewById(R.id.hero_status);
         heroTitle = findViewById(R.id.hero_title);
+        heroPin = findViewById(R.id.hero_pin);
         heroText = findViewById(R.id.hero_text);
         heroError = findViewById(R.id.hero_error);
         heroPrimary = findViewById(R.id.hero_primary);
         heroSecondary = findViewById(R.id.hero_secondary);
+        heroThird = findViewById(R.id.hero_third);
         heroLink = findViewById(R.id.hero_link);
         densityHint = findViewById(R.id.density_hint);
         separate = findViewById(R.id.separate);
@@ -160,6 +171,7 @@ public final class MainActivity extends Activity implements DexController.Listen
         super.onStart();
         dex.addListener(this);
         cast.addListener(this);
+        pc.addListener(this);
         Tiles.prefs(this).registerOnSharedPreferenceChangeListener(tilesChanged);
         refresh();
         syncTiles();
@@ -175,6 +187,7 @@ public final class MainActivity extends Activity implements DexController.Listen
     protected void onStop() {
         dex.removeListener(this);
         cast.removeListener(this);
+        pc.removeListener(this);
         Tiles.prefs(this).unregisterOnSharedPreferenceChangeListener(tilesChanged);
         super.onStop();
     }
@@ -197,6 +210,11 @@ public final class MainActivity extends Activity implements DexController.Listen
         refresh();
     }
 
+    @Override
+    public void onPcStateChanged(PcController.State state) {
+        refresh();
+    }
+
     private void refresh() {
         boolean running = ShizukuLink.binderReady();
         boolean granted = ShizukuLink.granted();
@@ -210,8 +228,9 @@ public final class MainActivity extends Activity implements DexController.Listen
     // ---- The top card ----
 
     private void refreshHero(boolean granted) {
-        Hero.Mode mode = Hero.mode(dex.state(), dex.onTv(), cast.state());
+        Hero.Mode mode = Hero.mode(dex.state(), dex.onTv(), cast.state(), pc.state(), pc.askingAbout() != null);
         String tv = castName();
+        String pin = null;
         int dot;
         switch (mode) {
             case DEX_STARTING:
@@ -241,6 +260,36 @@ public final class MainActivity extends Activity implements DexController.Listen
                 heroTitle.setText(getString(onTv ? R.string.hero_tv_title : R.string.hero_mirror_title, tv));
                 heroText.setText(onTv ? R.string.hero_tv_text : R.string.hero_mirror_text);
                 break;
+            case PC_WAITING:
+                dot = R.color.dot_busy;
+                heroStatus.setText(R.string.hero_status_pc_waiting);
+                heroText.setText(R.string.hero_pc_waiting_text);
+                List<String> urls = pc.urls();
+                if (pc.locked()) {
+                    heroTitle.setText(R.string.hero_pc_locked_title);
+                    heroText.setText(R.string.pc_notif_locked_text);
+                } else if (pc.port() == 0) {
+                    heroTitle.setText(R.string.hero_pc_starting_title);
+                } else if (urls.isEmpty()) {
+                    heroTitle.setText(R.string.hero_pc_no_network_title);
+                    heroText.setText(R.string.pc_no_network);
+                } else {
+                    heroTitle.setText(String.join("\n", urls));
+                    pin = getString(R.string.hero_pc_pin, pc.pin());
+                }
+                break;
+            case PC_ASKING:
+                dot = R.color.dot_busy;
+                heroStatus.setText(R.string.hero_status_pc_waiting);
+                heroTitle.setText(getString(R.string.pc_ask_title, pc.askingAbout()));
+                heroText.setText(R.string.hero_pc_asking_text);
+                break;
+            case DEX_ON_PC:
+                dot = R.color.dot_on;
+                heroStatus.setText(R.string.hero_status_pc_on);
+                heroTitle.setText(getString(R.string.hero_pc_title, pc.computer()));
+                heroText.setText(pc.connected() ? R.string.hero_pc_text : R.string.hero_pc_dropped_text);
+                break;
             default:
                 dot = R.color.dot_off;
                 heroStatus.setText(R.string.hero_status_off);
@@ -248,21 +297,26 @@ public final class MainActivity extends Activity implements DexController.Listen
                 heroText.setText(granted ? R.string.hero_idle_text : R.string.hero_idle_text_setup);
         }
         heroDot.setBackgroundTintList(ColorStateList.valueOf(getColor(dot)));
+        heroPin.setVisibility(pin == null ? View.GONE : View.VISIBLE);
+        heroPin.setText(pin);
 
         // A failure stays on the card until something new starts.
-        String error = mode == Hero.Mode.IDLE ? firstNonNull(cast.lastError(), dex.lastError()) : null;
+        String error = mode == Hero.Mode.IDLE ? firstNonNull(cast.lastError(), pc.lastError(), dex.lastError()) : null;
         heroError.setVisibility(error == null ? View.GONE : View.VISIBLE);
         heroError.setText(describe(this, error));
 
         setUp(heroPrimary, Hero.primary(mode), mode, granted);
         setUp(heroSecondary, Hero.secondary(mode), mode, granted);
+        setUp(heroThird, Hero.third(mode), mode, granted);
         setUp(heroLink, Hero.link(mode), mode, granted);
     }
 
     /** Shows {@code b} as the button for {@code action}, or hides it. */
     private void setUp(Button b, Hero.Action action, Hero.Mode mode, boolean granted) {
         b.setVisibility(action == Hero.Action.NONE ? View.GONE : View.VISIBLE);
-        b.setEnabled(action != Hero.Action.OPEN_DEX || granted || mode != Hero.Mode.IDLE);
+        // DeX itself needs Shizuku, on this screen or on a computer.
+        b.setEnabled(granted
+                || action != Hero.Action.PC_START && (action != Hero.Action.OPEN_DEX || mode != Hero.Mode.IDLE));
         int icon = 0;
         CharSequence text;
         switch (action) {
@@ -299,6 +353,24 @@ public final class MainActivity extends Activity implements DexController.Listen
                 text = getString(mode == Hero.Mode.CONNECTING ? R.string.button_cancel : R.string.button_stop_casting);
                 b.setOnClickListener(v -> cast.stop());
                 break;
+            case PC_START:
+                boolean move = mode == Hero.Mode.DEX_ON_PHONE;
+                icon = move ? 0 : R.drawable.ic_computer;
+                text = getString(move ? R.string.button_move_to_computer : R.string.button_on_computer);
+                b.setOnClickListener(v -> pc.start());
+                break;
+            case PC_ALLOW:
+                text = getString(R.string.pc_allow);
+                b.setOnClickListener(v -> pc.answer(true));
+                break;
+            case PC_DENY:
+                text = getString(R.string.pc_deny);
+                b.setOnClickListener(v -> pc.answer(false));
+                break;
+            case STOP_PC:
+                text = getString(R.string.button_stop_pc);
+                b.setOnClickListener(v -> pc.stop());
+                break;
             default:
                 return;
         }
@@ -330,8 +402,11 @@ public final class MainActivity extends Activity implements DexController.Listen
         return Hero.deviceName(p.getString(CastController.PREF_NAME, null), p.getString(CastController.PREF_HOST, null));
     }
 
-    private static String firstNonNull(String a, String b) {
-        return a != null ? a : b;
+    private static String firstNonNull(String... all) {
+        for (String s : all) {
+            if (s != null) return s;
+        }
+        return null;
     }
 
     // ---- Setup ----

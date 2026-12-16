@@ -3,8 +3,8 @@ package com.stastyle.fdex;
 import java.util.regex.Pattern;
 
 /**
- * What the main screen's top card shows for the states of DeX and casting: one mode, and the
- * action of each of its buttons. Pure, so the mapping is unit-tested.
+ * What the main screen's top card shows for the states of DeX, casting and DeX on a computer:
+ * one mode, and the action of each of its buttons. Pure, so the mapping is unit-tested.
  */
 final class Hero {
 
@@ -21,6 +21,12 @@ final class Hero {
         DEX_ON_TV,
         /** Casting, the TV mirrors the phone. */
         MIRRORING,
+        /** The server for a computer runs: the address and the PIN, or why there are none. */
+        PC_WAITING,
+        /** A computer typed the PIN: allow it? */
+        PC_ASKING,
+        /** A computer sees and controls DeX. */
+        DEX_ON_PC,
     }
 
     enum Action {
@@ -34,11 +40,29 @@ final class Hero {
         STOP_DEX,
         TOUCHPAD,
         STOP_CAST,
+        /** Start the server for a computer. */
+        PC_START,
+        PC_ALLOW,
+        PC_DENY,
+        STOP_PC,
     }
 
     private Hero() {}
 
-    static Mode mode(DexController.State dex, boolean dexOnTv, CastController.State cast) {
+    /**
+     * DeX on a computer comes first: the user just started it, and the card has its address and
+     * PIN. A computer and a TV cannot both show DeX; the one started last takes it.
+     */
+    static Mode mode(DexController.State dex, boolean dexOnTv, CastController.State cast,
+                     PcController.State pc, boolean pcAsking) {
+        switch (pc) {
+            case ON:
+                return Mode.DEX_ON_PC;
+            case WAITING:
+                return pcAsking ? Mode.PC_ASKING : Mode.PC_WAITING;
+            default:
+                break;
+        }
         switch (cast) {
             case CONNECTING:
                 return Mode.CONNECTING;
@@ -66,6 +90,8 @@ final class Hero {
                 return Action.OPEN_DEX;  // back to the desktop
             case DEX_ON_TV:
                 return Action.TOUCHPAD;
+            case PC_ASKING:
+                return Action.PC_ALLOW;
             default:
                 return Action.NONE;
         }
@@ -79,8 +105,26 @@ final class Hero {
             case DEX_STARTING:
             case DEX_ON_PHONE:
                 return Action.STOP_DEX;
+            case PC_ASKING:
+                return Action.PC_DENY;
+            case PC_WAITING:
+            case DEX_ON_PC:
+                return Action.STOP_PC;
             default:
                 return Action.STOP_CAST;
+        }
+    }
+
+    /** The outlined button under that one. */
+    static Action third(Mode m) {
+        switch (m) {
+            case IDLE:
+            case DEX_ON_PHONE:  // moves the running desktop to the computer
+                return Action.PC_START;
+            case PC_ASKING:
+                return Action.STOP_PC;
+            default:
+                return Action.NONE;
         }
     }
 
@@ -94,6 +138,11 @@ final class Hero {
             default:
                 return Action.NONE;
         }
+    }
+
+    /** The server for a computer runs, with a computer or waiting for one. */
+    static boolean pc(Mode m) {
+        return m == Mode.PC_WAITING || m == Mode.PC_ASKING || m == Mode.DEX_ON_PC;
     }
 
     /** The cast that is running or starting; DeX's own state does not count. */

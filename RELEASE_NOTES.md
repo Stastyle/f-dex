@@ -2,6 +2,17 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.04.01
+
+- New: **DeX on a computer**. Tap **On a computer** and open the address the card shows in Chrome or Edge on a computer on the same Wi-Fi, or on the phone's hotspot. The browser shows DeX and controls it with the computer's mouse, wheel and keyboard. Nothing to install on the computer.
+- Safe by default: off until you tap it, a new 6-digit PIN every time, locked after 5 wrong PINs, and the phone asks **Allow** or **Deny** before a computer gets in. One computer at a time, and only from the phone's own local network (no mobile network, no VPN).
+- Encrypted: HTTPS and a secure WebSocket with a certificate the phone makes itself. The browser warns about it the first time; choose Advanced, then Proceed.
+- A notification shows while it runs ("Streaming DeX to 192.168.x.x" with **Stop**). It stops by itself when the phone stays locked a long while unused (10 minutes waiting for a computer, 30 minutes with no input).
+- DeX takes the browser window's shape and sharpness (up to 2560 x 1600, 60 frames per second) and follows it when the window changes size or goes full screen.
+- Low delay: the video is decoded in the browser (WebCodecs); when the network is slower than the picture, F-Dex skips to the newest frame and lowers the bit rate instead of falling behind.
+- A reload or a short Wi-Fi drop reconnects by itself within 30 seconds, without the PIN.
+- The computer's keyboard types in its own language, Hebrew too, and DeX shortcuts work. **Full screen** also keeps keys such as Esc and Alt+Tab in DeX.
+
 ## v1.03.01
 
 - New look, light and dark: a main card that says where DeX runs now and offers the next step (**On this screen**, **On the TV**, **Touchpad**, **Stop casting**), with the last TV's name on its button.

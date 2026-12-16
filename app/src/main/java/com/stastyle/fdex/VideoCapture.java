@@ -19,11 +19,21 @@ import java.util.function.Consumer;
 /**
  * The TV picture: a hardware video encoder whose input surface the DeX display draws into at
  * the TV's own 1920 x 1080 (or, without DeX, a mirror of the phone's screen with black bars),
- * handing every encoded frame to the stream's {@link RtpSender}. Tuned for delay over size: no
- * frame reordering, no frames held back in the encoder, and a steady frame rate even when the
- * picture stands still so the last change never waits for the next one.
+ * handing every encoded frame to the stream's {@link RtpSender}; or, for DeX on a computer, at the
+ * browser window's size, to its {@link PcSession}. Tuned for delay over size: no frame
+ * reordering, no frames held back in the encoder, and a steady frame rate even when the picture
+ * stands still so the last change never waits for the next one.
  */
 final class VideoCapture {
+
+    /** Where the encoded frames go. */
+    interface Sink {
+        /**
+         * One encoded frame (Annex B for H.264, key frames with their SPS and PPS); below 0 if
+         * it was dropped, so the next key frame is asked for.
+         */
+        int sendFrame(byte[] frame, int length, boolean keyFrame, long captureNs, long nowNs);
+    }
 
     static final String H264 = "h264";
     static final String VP8 = "vp8";
@@ -32,14 +42,15 @@ final class VideoCapture {
     private static final String TAG = FdexDisplayService.TAG;
     private static final long KEY_REQUEST_GAP_NS = 300_000_000L;
 
-    private final RtpSender sender;
+    private final Sink sender;
     private final String codecName;
+    private final int width, height;
     private final int fps;
     private final int bitRate;
     private final Consumer<String> failed;
     private HandlerThread thread;
     private Handler handler;
-    private MediaCodec codec;
+    private volatile MediaCodec codec;
     private Surface input;
     private VirtualDisplay display;
     /** SPS + PPS, put in front of key frames that do not carry them. */
@@ -48,8 +59,14 @@ final class VideoCapture {
     private volatile boolean stopped;
 
     VideoCapture(RtpSender sender, String codecName, int fps, int bitRate, Consumer<String> failed) {
+        this(sender::sendFrame, codecName, WIDTH, HEIGHT, fps, bitRate, failed);
+    }
+
+    VideoCapture(Sink sender, String codecName, int width, int height, int fps, int bitRate, Consumer<String> failed) {
         this.sender = sender;
         this.codecName = codecName;
+        this.width = width;
+        this.height = height;
         this.fps = fps;
         this.bitRate = bitRate;
         this.failed = failed;
@@ -99,7 +116,7 @@ final class VideoCapture {
         }
         input = codec.createInputSurface();
         codec.start();
-        Log.i(TAG, "video encoder " + WIDTH + "x" + HEIGHT + " " + fps + " fps " + bitRate / 1000 + " kbps "
+        Log.i(TAG, "video encoder " + width + "x" + height + " " + fps + " fps " + bitRate / 1000 + " kbps "
                 + mime + " via " + codec.getName());
         return input;
     }
@@ -107,7 +124,7 @@ final class VideoCapture {
     /** Mirrors the phone's screen into the encoder, for when DeX cannot be shown on the TV. */
     synchronized void mirror(MediaProjection projection, int dpi) {
         if (stopped) return;
-        display = projection.createVirtualDisplay("F-Dex cast", WIDTH, HEIGHT, dpi,
+        display = projection.createVirtualDisplay("F-Dex cast", width, height, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, handler);
         Log.i(TAG, "video mirrors the phone screen");
     }
@@ -118,7 +135,7 @@ final class VideoCapture {
     }
 
     private MediaFormat format(String mime, boolean tuned) {
-        MediaFormat f = MediaFormat.createVideoFormat(mime, WIDTH, HEIGHT);
+        MediaFormat f = MediaFormat.createVideoFormat(mime, width, height);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
@@ -135,8 +152,7 @@ final class VideoCapture {
         if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
             // Baseline: no frame reordering, so the TV's decoder shows each frame as it arrives.
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
-            f.setInteger(MediaFormat.KEY_LEVEL, fps > 30  // 1080p60 needs 4.2
-                    ? MediaCodecInfo.CodecProfileLevel.AVCLevel42 : MediaCodecInfo.CodecProfileLevel.AVCLevel41);
+            f.setInteger(MediaFormat.KEY_LEVEL, avcLevel(width, height, fps));
             f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
             f.setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1);
         }
@@ -172,6 +188,39 @@ final class VideoCapture {
             c.releaseOutputBuffer(index, false);
         } catch (IllegalStateException e) {
             if (!stopped) Log.w(TAG, "video output: " + e);
+        }
+    }
+
+    /**
+     * The lowest H.264 level from 4.1 up whose limits hold {@code width} x {@code height} at
+     * {@code fps}: 4.1 for 1080p30, 4.2 for 1080p60, 5.1 for 2560 x 1600 at 60.
+     */
+    static int avcLevel(int width, int height, int fps) {
+        long frameMbs = (long) ((width + 15) / 16) * ((height + 15) / 16);
+        long rate = frameMbs * fps;
+        // Level, MaxFS (macroblocks a frame), MaxMBPS (macroblocks a second): H.264 Table A-1.
+        long[][] levels = {
+                {MediaCodecInfo.CodecProfileLevel.AVCLevel41, 8192, 245760},
+                {MediaCodecInfo.CodecProfileLevel.AVCLevel42, 8704, 522240},
+                {MediaCodecInfo.CodecProfileLevel.AVCLevel5, 22080, 589824},
+                {MediaCodecInfo.CodecProfileLevel.AVCLevel51, 36864, 983040},
+        };
+        for (long[] l : levels) {
+            if (frameMbs <= l[1] && rate <= l[2]) return (int) l[0];
+        }
+        return MediaCodecInfo.CodecProfileLevel.AVCLevel52;
+    }
+
+    /** Changes the bit rate on the fly, for a computer's Wi-Fi that cannot keep up (or can again). */
+    void setBitRate(int bitRate) {
+        MediaCodec c = codec;
+        if (c == null || stopped) return;
+        Bundle b = new Bundle();
+        b.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitRate);
+        try {
+            c.setParameters(b);
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "bit rate: " + e);
         }
     }
 

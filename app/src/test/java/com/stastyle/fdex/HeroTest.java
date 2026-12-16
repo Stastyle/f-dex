@@ -10,7 +10,7 @@ import org.junit.Test;
 public class HeroTest {
 
     private static Hero.Mode mode(DexController.State dex, boolean onTv, CastController.State cast) {
-        return Hero.mode(dex, onTv, cast);
+        return Hero.mode(dex, onTv, cast, PcController.State.OFF, false);
     }
 
     @Test
@@ -67,6 +67,45 @@ public class HeroTest {
             assertEquals(Hero.Action.NONE, Hero.link(m));
             assertTrue(Hero.casting(m));
         }
+    }
+
+    @Test
+    public void aComputerComesFirst() {
+        for (CastController.State cast : CastController.State.values()) {
+            assertEquals(Hero.Mode.PC_WAITING, Hero.mode(DexController.State.ON, false, cast, PcController.State.WAITING, false));
+            assertEquals(Hero.Mode.PC_ASKING, Hero.mode(DexController.State.OFF, false, cast, PcController.State.WAITING, true));
+            assertEquals(Hero.Mode.DEX_ON_PC, Hero.mode(DexController.State.CONNECTING, false, cast, PcController.State.ON, false));
+        }
+    }
+
+    @Test
+    public void aComputerIsOfferedWhereDexCanGoToIt() {
+        assertEquals(Hero.Action.PC_START, Hero.third(Hero.Mode.IDLE));
+        assertEquals(Hero.Action.PC_START, Hero.third(Hero.Mode.DEX_ON_PHONE));
+        for (Hero.Mode m : new Hero.Mode[]{Hero.Mode.DEX_STARTING, Hero.Mode.CONNECTING, Hero.Mode.DEX_ON_TV,
+                Hero.Mode.MIRRORING, Hero.Mode.PC_WAITING, Hero.Mode.DEX_ON_PC}) {
+            assertEquals(Hero.Action.NONE, Hero.third(m));
+        }
+    }
+
+    @Test
+    public void theServerCanAlwaysBeStopped() {
+        assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.PC_WAITING));
+        assertEquals(Hero.Action.STOP_PC, Hero.secondary(Hero.Mode.PC_WAITING));
+        assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.DEX_ON_PC));
+        assertEquals(Hero.Action.STOP_PC, Hero.secondary(Hero.Mode.DEX_ON_PC));
+        for (Hero.Mode m : new Hero.Mode[]{Hero.Mode.PC_WAITING, Hero.Mode.PC_ASKING, Hero.Mode.DEX_ON_PC}) {
+            assertEquals(Hero.Action.NONE, Hero.link(m));
+            assertTrue(Hero.pc(m));
+            assertFalse(Hero.casting(m));
+        }
+    }
+
+    @Test
+    public void aComputerAskingIsAnsweredOnTheCard() {
+        assertEquals(Hero.Action.PC_ALLOW, Hero.primary(Hero.Mode.PC_ASKING));
+        assertEquals(Hero.Action.PC_DENY, Hero.secondary(Hero.Mode.PC_ASKING));
+        assertEquals(Hero.Action.STOP_PC, Hero.third(Hero.Mode.PC_ASKING));
     }
 
     @Test

@@ -59,7 +59,7 @@ interface IFdexDisplay {
 
     /**
      * Where the keyboard of a text field in DeX shows: on the DeX display itself
-     * (FdexDisplayService.IME_LOCAL) or on the phone's screen (IME_ON_PHONE).
+     * (FdexDisplayService.IME_LOCAL), on the phone's screen (IME_ON_PHONE) or nowhere (IME_HIDE).
      */
     void setImePolicy(int policy) = 14;
 
@@ -76,4 +76,10 @@ interface IFdexDisplay {
     oneway void keyboardReports(in byte[] reports) = 16;
     /** Unplugs the virtual keyboard. */
     oneway void keyboardOff() = 17;
+
+    /**
+     * Injects a mouse button's ACTION_BUTTON_PRESS or ACTION_BUTTON_RELEASE, setting its action
+     * button (MotionEvent.BUTTON_*), which a MotionEvent made outside Android cannot carry.
+     */
+    oneway void injectButton(in MotionEvent event, int actionButton) = 18;
 }

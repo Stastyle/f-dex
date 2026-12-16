@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Casting: the Chromecast's control channel and the video stream, the screen and its sound. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- DeX on a computer: the CPU and Wi-Fi stay up while the phone is in a pocket. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The pointer of DeX on the TV, a small window on the DeX display (granted through Shizuku). -->
@@ -102,6 +104,25 @@
             android:name=".CastService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- DeX on a computer: the phone's web server for it, while it runs. -->
+        <service
+            android:name=".PcService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Serves the Samsung DeX desktop to the user's own computer on the local network, until the user stops it" />
+        </service>
+
+        <!-- "Allow this computer to control DeX?" over whatever is on screen. -->
+        <activity
+            android:name=".PcAllowActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.stastyle.fdex.allow"
+            android:theme="@style/Theme.FDex.Transparent" />
 
         <service
             android:name=".CastTileService"
