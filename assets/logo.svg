@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <title>F-Dex</title>
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#10213F"/>
+  <path fill="#FFFFFF" d="M50,72 h8 v6 h-8 z M42,78 h24 a2,2 0 0 1 2,2 v1 h-28 v-1 a2,2 0 0 1 2,-2 z"/>
+  <path stroke="#FFFFFF" stroke-width="3.5" fill="#0A1630" d="M33,30 h42 a5,5 0 0 1 5,5 v32 a5,5 0 0 1 -5,5 h-42 a5,5 0 0 1 -5,-5 v-32 a5,5 0 0 1 5,-5 z"/>
+  <path fill="#4FC3F7" d="M36,37 h18 a2,2 0 0 1 2,2 v13 a2,2 0 0 1 -2,2 h-18 a2,2 0 0 1 -2,-2 v-13 a2,2 0 0 1 2,-2 z"/>
+  <path fill="#FFFFFF" d="M53,44 h19 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-19 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z"/>
+  <path fill="#4FC3F7" d="M51,48 v-2 a2,2 0 0 1 2,-2 h19 a2,2 0 0 1 2,2 v2 z"/>
+  <path fill="#4FC3F7" d="M31.75,63 h44.5 v3.5 a3.25,3.25 0 0 1 -3.25,3.25 h-38 a3.25,3.25 0 0 1 -3.25,-3.25 z"/>
+  <path fill="#0A1630" d="M37,65 h3 v2.5 h-3 z M43,65 h3 v2.5 h-3 z M49,65 h3 v2.5 h-3 z"/>
+</svg>

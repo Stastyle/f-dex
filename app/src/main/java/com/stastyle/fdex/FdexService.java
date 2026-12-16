@@ -1,0 +1,99 @@
+package com.stastyle.fdex;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
+import android.os.IBinder;
+
+/**
+ * Keeps the app process (and with it the DeX display) alive while the user is on the phone's own
+ * apps, and shows the ongoing notification: tap to return to DeX, "Stop" to end it.
+ */
+public final class FdexService extends Service implements DexController.Listener {
+
+    static final String ACTION_STOP = "com.stastyle.fdex.action.STOP";
+    private static final String CHANNEL = "fdex";
+    private static final int NOTIFICATION_ID = 1;
+
+    static void start(Context context) {
+        context.startForegroundService(new Intent(context, FdexService.class));
+    }
+
+    static PendingIntent stopIntent(Context context) {
+        return PendingIntent.getService(context, 1,
+                new Intent(context, FdexService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private DexController dex;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        dex = DexController.get(this);
+        NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.channel_name),
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(getString(R.string.channel_description));
+        channel.setShowBadge(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        dex.addListener(this);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            dex.stop();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (!dex.isActive()) stopSelf();
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDexStateChanged(DexController.State state) {
+        if (state == DexController.State.OFF) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        } else {
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
+        }
+    }
+
+    private Notification notification() {
+        boolean on = dex.state() == DexController.State.ON;
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, DexActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_fdex)
+                .setContentTitle(getString(on ? R.string.notif_on : R.string.notif_connecting))
+                .setContentText(getString(R.string.notif_text))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat_fdex),
+                        getString(R.string.action_stop),
+                        stopIntent(this)).build())
+                .build();
+    }
+
+    @Override
+    public void onDestroy() {
+        dex.removeListener(this);
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

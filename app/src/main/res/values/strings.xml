@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">F-Dex</string>
+    <string name="tagline">Samsung DeX on the phone\'s own screen</string>
+    <string name="dex_label">DeX</string>
+
+    <string name="tile_label">DeX</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Off</string>
+    <string name="tile_connecting">Starting…</string>
+
+    <string name="channel_name">DeX on the phone</string>
+    <string name="channel_description">Shown while the DeX desktop is running on the phone\'s screen.</string>
+    <string name="notif_on">DeX is running</string>
+    <string name="notif_connecting">Starting DeX…</string>
+    <string name="notif_text">Tap to return to the desktop</string>
+    <string name="action_stop">Stop</string>
+
+    <string name="toast_failed">DeX did not start: %1$s</string>
+    <string name="error_shizuku_down">Shizuku is not running. Start it in the Shizuku app.</string>
+    <string name="error_shizuku_denied">F-Dex is not allowed in Shizuku. Allow it in the Shizuku app.</string>
+    <string name="error_shizuku_missing">Shizuku is not installed.</string>
+
+    <string name="status_shizuku">Shizuku: %1$s</string>
+    <string name="status_dex">DeX: %1$s</string>
+    <string name="status_error">Last error: %1$s</string>
+    <string name="shizuku_down">not running</string>
+    <string name="shizuku_ready">ready</string>
+    <string name="shizuku_needs_permission">running, F-Dex not allowed yet</string>
+    <string name="dex_on">on (display %1$d)</string>
+    <string name="dex_connecting">starting…</string>
+    <string name="dex_off">off</string>
+
+    <string name="button_start">Open DeX</string>
+    <string name="button_stop">Stop DeX</string>
+    <string name="button_grant_shizuku">Allow F-Dex in Shizuku</string>
+    <string name="button_open_shizuku">Open Shizuku</string>
+    <string name="button_add_tile">Add the DeX button to quick settings</string>
+    <string name="toast_tile_exists">The DeX button is already in quick settings.</string>
+
+    <string name="density_title">Desktop size</string>
+    <string name="density_compact">Compact (more on screen)</string>
+    <string name="density_normal">Normal</string>
+    <string name="density_large">Large</string>
+
+    <string name="help_title">How to use</string>
+    <string name="help">1. Shizuku has to be running.\n2. Add the DeX button to quick settings and tap it.\n3. The first time, Android asks which app shows the desktop: pick \"One UI Home\", then \"Always\".\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap the button again or \"Stop\" in the notification. Open windows move to the phone screen.</string>
+
+    <string name="version">Version %1$s</string>
+</resources>
