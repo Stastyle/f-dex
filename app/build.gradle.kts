@@ -37,8 +37,8 @@ android {
         targetSdk = 35
         // Version rule: v1.xx.yy, xx = PR number, yy = commit number within the PR.
         // versionCode = xx * 100 + yy.
-        versionCode = 402
-        versionName = "1.04.02"
+        versionCode = 501
+        versionName = "1.05.01"
     }
 
     buildTypes {
@@ -69,6 +69,8 @@ dependencies {
     // Shizuku: lets this app bind a user service that runs under the shell identity.
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Android Auto: DeX on the car's screen, as a navigation app (Google's Car App Library).
+    implementation("androidx.car.app:app:1.7.0")
     testImplementation("junit:junit:4.13.2")
     // The real org.json for unit tests; android.jar only has stubs.
     testImplementation("org.json:json:20240303")

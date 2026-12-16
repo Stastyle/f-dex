@@ -3,7 +3,7 @@ package com.stastyle.fdex;
 import java.util.regex.Pattern;
 
 /**
- * What the main screen's top card shows for the states of DeX, casting and DeX on a computer:
+ * What the main screen's top card shows for the states of DeX, casting, DeX on a computer and in the car:
  * one mode, and the action of each of its buttons. Pure, so the mapping is unit-tested.
  */
 final class Hero {
@@ -27,6 +27,8 @@ final class Hero {
         PC_ASKING,
         /** A computer sees and controls DeX. */
         DEX_ON_PC,
+        /** Android Auto shows DeX on the car's screen. */
+        DEX_ON_CAR,
     }
 
     enum Action {
@@ -51,10 +53,12 @@ final class Hero {
 
     /**
      * DeX on a computer comes first: the user just started it, and the card has its address and
-     * PIN. A computer and a TV cannot both show DeX; the one started last takes it.
+     * PIN. A computer, a TV and the car cannot show DeX at once; the one started last takes it.
+     * {@code where} is where DeX is shown.
      */
-    static Mode mode(DexController.State dex, boolean dexOnTv, CastController.State cast,
+    static Mode mode(DexController.State dex, DexController.Where where, CastController.State cast,
                      PcController.State pc, boolean pcAsking) {
+        boolean dexOnTv = where == DexController.Where.TV;
         switch (pc) {
             case ON:
                 return Mode.DEX_ON_PC;
@@ -75,7 +79,8 @@ final class Hero {
             case CONNECTING:
                 return Mode.DEX_STARTING;
             case ON:
-                return dexOnTv ? Mode.DEX_ON_TV : Mode.DEX_ON_PHONE;
+                return dexOnTv ? Mode.DEX_ON_TV
+                        : where == DexController.Where.CAR ? Mode.DEX_ON_CAR : Mode.DEX_ON_PHONE;
             default:
                 return Mode.IDLE;
         }
@@ -104,6 +109,7 @@ final class Hero {
                 return Action.CAST;
             case DEX_STARTING:
             case DEX_ON_PHONE:
+            case DEX_ON_CAR:
                 return Action.STOP_DEX;
             case PC_ASKING:
                 return Action.PC_DENY;

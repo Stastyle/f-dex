@@ -15,6 +15,7 @@ public final class HelpActivity extends Activity {
             {R.string.help_tv_title, R.string.help_tv_text, R.drawable.ic_tv},
             {R.string.help_touchpad_title, R.string.help_touchpad_text, R.drawable.ic_touchpad},
             {R.string.help_pc_title, R.string.help_pc_text, R.drawable.ic_computer},
+            {R.string.help_car_title, R.string.help_car_text, R.drawable.ic_car},
             {R.string.help_trouble_title, R.string.help_trouble_text, R.drawable.ic_info},
     };
 

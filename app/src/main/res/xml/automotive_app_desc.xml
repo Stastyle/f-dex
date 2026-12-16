@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto: F-Dex is a car app made of templates (see CarService). -->
+<automotiveApp>
+    <uses name="template" />
+</automotiveApp>

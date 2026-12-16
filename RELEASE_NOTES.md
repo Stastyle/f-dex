@@ -2,6 +2,15 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.05.01
+
+- New: **DeX in Android Auto**. F-Dex shows up in the car's app list; open it there and the car's screen shows the DeX desktop, at the car screen's own size and density (the desktop size setting applies there too).
+- Tap the car's screen to click, double-tap to open. Swipe to scroll (DeX gets it as the mouse wheel at the last spot tapped); if Android Auto does not pass the swipe, tap the arrows button first.
+- **Stop** on the car's screen stops DeX. When another app is on the car's screen, DeX keeps running unseen and comes back when F-Dex is opened again. When Android Auto ends, DeX stops if it was started for the car, or goes back to the phone.
+- One screen at a time: the car, the TV, a computer and the phone take DeX from one another. The car then says where DeX went, with **Show DeX here**.
+- No driving lock: this build is for testing while parked, and does not limit itself while the car moves.
+- The phone's main card and notification say when DeX is in the car, and "How it works" has the steps (Android Auto shows apps not from Google Play only with its developer setting "Unknown sources").
+
 ## v1.04.02
 
 - The page in the browser shows only what fits the moment: "Type the PIN" only while it asks for one, not next to "Disconnected" or "stopped on the phone".

@@ -42,4 +42,32 @@ public class DensityTest {
         assertEquals(Density.tvDpi(Density.DEFAULT_LEVEL), Density.tvDpi(5));
         assertEquals(Density.tvDpi(Density.DEFAULT_LEVEL), Density.tvDpi(-1));
     }
+
+    @Test
+    public void carNormalIsTheCarsOwnDensity() {
+        assertEquals(160, Density.carDpi(160, 720, 1));
+        assertEquals(213, Density.carDpi(213, 720, 1));
+    }
+
+    @Test
+    public void carLevelsScaleLikeThePhones() {
+        assertEquals(136, Density.carDpi(160, 720, 0));
+        assertEquals(189, Density.carDpi(160, 720, 2));
+        assertEquals(120, Density.carDpi(160, 720, 3));
+    }
+
+    @Test
+    public void carDesktopIsNeverTooShort() {
+        // 480 px tall: at most 142 dpi, so the desktop is at least 540 dp tall.
+        assertEquals(142, Density.carDpi(160, 480, 1));
+        assertEquals(213, Density.carDpi(320, 720, 1));
+        // The floor wins on a tiny screen.
+        assertEquals(120, Density.carDpi(160, 300, 1));
+    }
+
+    @Test
+    public void carWithoutADensityIsMedium() {
+        assertEquals(160, Density.carDpi(0, 1080, 1));
+        assertEquals(Density.carDpi(160, 1080, 1), Density.carDpi(160, 1080, 9));
+    }
 }

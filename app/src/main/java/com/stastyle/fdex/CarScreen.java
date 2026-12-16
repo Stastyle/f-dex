@@ -1,0 +1,286 @@
+package com.stastyle.fdex;
+
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.Surface;
+
+import androidx.annotation.NonNull;
+import androidx.car.app.AppManager;
+import androidx.car.app.CarContext;
+import androidx.car.app.Screen;
+import androidx.car.app.SurfaceCallback;
+import androidx.car.app.SurfaceContainer;
+import androidx.car.app.model.Action;
+import androidx.car.app.model.ActionStrip;
+import androidx.car.app.model.CarColor;
+import androidx.car.app.model.CarIcon;
+import androidx.car.app.model.Template;
+import androidx.car.app.navigation.model.MessageInfo;
+import androidx.car.app.navigation.model.NavigationTemplate;
+import androidx.core.graphics.drawable.IconCompat;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
+
+/**
+ * DeX on the car's screen in Android Auto. F-Dex is a navigation app there, the only kind that
+ * draws its own picture: the DeX display draws into the map's surface, and the taps and swipes
+ * Android Auto hands the map go into DeX (see {@link CarGestures}). Over it the car shows only
+ * Stop, and the Pan button Android Auto wants before it hands over swipes.
+ *
+ * <p>DeX goes to the car when F-Dex opens there, and stays there, unseen, while another app is on
+ * the car's screen. It leaves when Android Auto ends, Stop is tapped, or the TV or a computer
+ * takes it; then the car shows why, with "Show DeX here".
+ */
+final class CarScreen extends Screen implements SurfaceCallback, DexController.Listener {
+
+    /** How long a finger stays down for a tap, and between the two taps of a double tap. */
+    private static final long TAP_MS = 40;
+    private static final long TAP_GAP_MS = 80;
+    private static final String TAG = FdexDisplayService.TAG;
+
+    private final DexController dex;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final CarGestures gestures = new CarGestures();
+
+    /** The car's surface, its size and density; null while there is none. */
+    private Surface surface;
+    private int width;
+    private int height;
+    private int carDpi;
+    /** DeX's density on it. */
+    private int dpi;
+    /** DeX was sent to the car from here and has not left. */
+    private boolean ours;
+    /** Stop was tapped, or DeX left the car: it waits for "Show DeX here". */
+    private boolean paused;
+    /** The last spot tapped, where the wheel scrolls. */
+    private float lastX = -1;
+    private float lastY = -1;
+
+    CarScreen(@NonNull CarContext car) {
+        super(car);
+        dex = DexController.get(car);
+        dex.addListener(this);
+        car.getCarService(AppManager.class).setSurfaceCallback(this);
+        getLifecycle().addObserver(new DefaultLifecycleObserver() {
+            @Override
+            public void onDestroy(@NonNull LifecycleOwner owner) {
+                ended();
+            }
+        });
+    }
+
+    /** Android Auto ended, or F-Dex was closed there: DeX leaves the car. */
+    private void ended() {
+        Log.i(TAG, "car: session ends");
+        main.removeCallbacksAndMessages(null);
+        dex.removeListener(this);
+        if (ours) dex.leaveCar();
+        ours = false;
+        if (surface != null) surface.release();
+        surface = null;
+    }
+
+    // ---- the template ----
+
+    @NonNull
+    @Override
+    public Template onGetTemplate() {
+        CarContext car = getCarContext();
+        boolean here = ours && dex.state() == DexController.State.ON;
+        Action button = new Action.Builder()
+                .setTitle(car.getString(ours ? R.string.car_stop : R.string.car_show))
+                .setOnClickListener(ours ? this::stop : this::showHere)
+                .build();
+        Action pan = new Action.Builder(Action.PAN)
+                .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_pan))
+                        .setTint(CarColor.DEFAULT)
+                        .build())
+                .build();
+        NavigationTemplate.Builder t = new NavigationTemplate.Builder()
+                .setActionStrip(new ActionStrip.Builder().addAction(button).build())
+                .setMapActionStrip(new ActionStrip.Builder().addAction(pan).build());
+        if (!here) t.setNavigationInfo(message());
+        return t.build();
+    }
+
+    /** Why DeX is not on the car's screen, or that it is on its way. */
+    private MessageInfo message() {
+        CarContext car = getCarContext();
+        int title;
+        String text;
+        if (ours) {
+            title = R.string.car_starting;
+            text = car.getString(R.string.car_starting_text);
+        } else {
+            switch (dex.where()) {
+                case TV:
+                    title = R.string.car_on_tv;
+                    break;
+                case PC:
+                    title = R.string.car_on_pc;
+                    break;
+                default:
+                    title = dex.isActive() ? R.string.car_on_phone : R.string.car_off;
+                    break;
+            }
+            String error = dex.isActive() ? null : dex.lastError();
+            if (error != null) title = R.string.car_failed;
+            text = error != null ? MainActivity.describe(car, error) : car.getString(R.string.car_show_text);
+        }
+        return new MessageInfo.Builder(car.getString(title)).setText(text).build();
+    }
+
+    private void stop() {
+        Log.i(TAG, "car: Stop");
+        paused = true;
+        ours = false;
+        dex.stop();
+        invalidate();
+    }
+
+    private void showHere() {
+        paused = false;
+        show();
+    }
+
+    @Override
+    public void onDexStateChanged(DexController.State state) {
+        if (ours && !dex.inCar()) {
+            // DeX stopped, or the TV or a computer took it.
+            Log.i(TAG, "car: DeX left the car (" + dex.where() + ", " + state + ")");
+            ours = false;
+            paused = true;
+        }
+        invalidate();
+    }
+
+    // ---- the surface ----
+
+    @Override
+    public void onSurfaceAvailable(@NonNull SurfaceContainer c) {
+        Surface s = c.getSurface();
+        if (s == null) return;
+        Surface old = surface;
+        surface = s;
+        width = c.getWidth();
+        height = c.getHeight();
+        carDpi = c.getDpi();
+        Log.i(TAG, "car: screen " + width + "x" + height + " at " + carDpi + " dpi, car API "
+                + getCarContext().getCarAppApiLevel());
+        if (!paused) show();
+        // The display holds its own reference to the old one, if it still draws there.
+        if (old != null && old != s) old.release();
+    }
+
+    /** DeX onto the car's screen, at its size. */
+    private void show() {
+        if (surface == null || width <= 0 || height <= 0) return;
+        dpi = Density.carDpi(carDpi, height, Density.level(getCarContext()));
+        ours = true;
+        dex.showInCar(surface, width, height, dpi).whenComplete((id, e) -> main.post(this::invalidate));
+        Log.i(TAG, "car: DeX at " + width + "x" + height + " " + dpi + " dpi");
+        invalidate();
+    }
+
+    @Override
+    public void onSurfaceDestroyed(@NonNull SurfaceContainer c) {
+        Surface s = surface;
+        surface = null;
+        if (s == null) return;
+        Log.i(TAG, "car: screen gone");
+        if (ours) dex.parkInCar(s);
+        s.release();
+    }
+
+    @Override
+    public void onVisibleAreaChanged(@NonNull Rect visibleArea) {
+        Log.i(TAG, "car: visible " + visibleArea.toShortString());
+    }
+
+    // ---- touches ----
+
+    /** True while DeX shows on the car's screen and takes its touches. */
+    private boolean live() {
+        return ours && surface != null && dex.state() == DexController.State.ON && dex.inCar();
+    }
+
+    @Override
+    public void onClick(float x, float y) {
+        if (!live()) return;
+        taps(x, y, 1);
+    }
+
+    @Override
+    public void onScroll(float distanceX, float distanceY) {
+        if (!live()) return;
+        float[] notches = CarGestures.wheel(distanceX, distanceY, dpi);
+        float x = lastX >= 0 ? lastX : width / 2f;
+        float y = lastY >= 0 ? lastY : height / 2f;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
+        props.id = 0;
+        props.toolType = MotionEvent.TOOL_TYPE_MOUSE;
+        MotionEvent.PointerCoords coords = new MotionEvent.PointerCoords();
+        coords.x = x;
+        coords.y = y;
+        coords.setAxisValue(MotionEvent.AXIS_HSCROLL, notches[0]);
+        coords.setAxisValue(MotionEvent.AXIS_VSCROLL, notches[1]);
+        MotionEvent ev = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1,
+                new MotionEvent.PointerProperties[]{props}, new MotionEvent.PointerCoords[]{coords},
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+        dex.injectMotion(ev);
+        ev.recycle();
+    }
+
+    @Override
+    public void onFling(float velocityX, float velocityY) {
+        Log.i(TAG, "car: fling " + Math.round(velocityX) + "," + Math.round(velocityY));
+    }
+
+    @Override
+    public void onScale(float focusX, float focusY, float scaleFactor) {
+        if (!live()) return;
+        Log.i(TAG, "car: scale " + Math.round(focusX) + "," + Math.round(focusY) + " x" + scaleFactor);
+        if (!gestures.scale(SystemClock.uptimeMillis(), focusX, focusY, scaleFactor)) return;
+        main.postDelayed(() -> {
+            if (live() && gestures.settled(SystemClock.uptimeMillis())) taps(focusX, focusY, 2);
+        }, CarGestures.SETTLE_MS);
+    }
+
+    /** {@code count} quick touches at a spot on the car's screen. */
+    private void taps(float x, float y, int count) {
+        float px = CarGestures.clamp(x, width);
+        float py = CarGestures.clamp(y, height);
+        lastX = px;
+        lastY = py;
+        Log.i(TAG, "car: tap " + Math.round(px) + "," + Math.round(py) + (count > 1 ? " x" + count : ""));
+        long start = SystemClock.uptimeMillis();
+        for (int i = 0; i < count; i++) {
+            long down = start + i * (TAP_MS + TAP_GAP_MS);
+            main.postAtTime(() -> touch(MotionEvent.ACTION_DOWN, down, down, px, py), down);
+            main.postAtTime(() -> touch(MotionEvent.ACTION_UP, down, down + TAP_MS, px, py), down + TAP_MS);
+        }
+    }
+
+    private void touch(int action, long downTime, long time, float x, float y) {
+        MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
+        props.id = 0;
+        props.toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords coords = new MotionEvent.PointerCoords();
+        coords.x = x;
+        coords.y = y;
+        coords.pressure = 1f;
+        coords.size = 0.1f;
+        MotionEvent ev = MotionEvent.obtain(downTime, time, action, 1,
+                new MotionEvent.PointerProperties[]{props}, new MotionEvent.PointerCoords[]{coords},
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        dex.injectMotion(ev);
+        ev.recycle();
+    }
+}
