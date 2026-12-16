@@ -88,4 +88,10 @@ interface IFdexDisplay {
      * left, top, right, bottom, and 1 if it has the focus (else 0); null if unknown.
      */
     int[] appWindows() = 19;
+
+    /**
+     * Gives the display a new size or density on the surface it has. Setting the same surface
+     * again instead would leave the display drawing nothing.
+     */
+    void resize(int width, int height, int dpi) = 20;
 }

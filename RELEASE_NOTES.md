@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.09.01
+
+- DeX on a computer: the desktop size setting applies at once, while the computer is connected. Before, a new size waited until the browser window changed size or connected again.
+- DeX on the TV, in the car and on a computer: changing the desktop size no longer leaves the screen black; the desktop, wallpaper and taskbar come back at the new size.
+- DeX on a computer: the page no longer draws pictures out of step with the screen, which could tear text across for a moment while something moved.
+
 ## v1.08.01
 
 - New: **updates from inside the app**. F-Dex looks on GitHub for a newer version when it opens (at most twice a day). When there is one, a card at the top says so: **Update** downloads it and hands it to Android, which asks before installing it; **What's new** opens the release page; **Later** hides the card until the next version.

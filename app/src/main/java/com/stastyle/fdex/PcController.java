@@ -165,6 +165,12 @@ final class PcController {
         return session != null ? session.address : null;
     }
 
+    /** The desktop size setting changed: the computer showing DeX takes it at once. */
+    void densityChanged() {
+        PcSession s = session;
+        if (s != null) s.densityChanged();
+    }
+
     /** True while the computer showing DeX is connected (not in a drop's grace time). */
     boolean connected() {
         return session != null && session.connected();

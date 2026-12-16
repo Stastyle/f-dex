@@ -500,7 +500,8 @@
           canvas.width = f.displayWidth;
           canvas.height = f.displayHeight;
         }
-        if (!ctx) ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+        // Not desynchronized: that can show half of one picture over the last, text torn across.
+        if (!ctx) ctx = canvas.getContext("2d", { alpha: false });
         ctx.drawImage(f, 0, 0);
         f.close();
         shown++;
