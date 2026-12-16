@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">F-Dex</string>
+    <string name="tagline">Samsung DeX על המסך של הטלפון עצמו</string>
+    <string name="dex_label">DeX</string>
+
+    <string name="tile_label">DeX</string>
+    <string name="tile_on">פועל</string>
+    <string name="tile_off">כבוי</string>
+    <string name="tile_connecting">מפעיל…</string>
+
+    <string name="channel_name">DeX בטלפון</string>
+    <string name="channel_description">מוצגת כל עוד שולחן העבודה של DeX פועל על מסך הטלפון.</string>
+    <string name="notif_on">DeX פועל</string>
+    <string name="notif_connecting">מפעיל את DeX…</string>
+    <string name="notif_text">הקש כדי לחזור לשולחן העבודה</string>
+    <string name="action_stop">עצור</string>
+
+    <string name="toast_failed">DeX לא הופעל: %1$s</string>
+    <string name="error_shizuku_down">Shizuku לא פועל. הפעל אותו באפליקציית Shizuku.</string>
+    <string name="error_shizuku_denied">ל-F-Dex אין הרשאה ב-Shizuku. אשר אותו באפליקציית Shizuku.</string>
+    <string name="error_shizuku_missing">Shizuku לא מותקן.</string>
+
+    <string name="status_shizuku">Shizuku: %1$s</string>
+    <string name="status_dex">DeX: %1$s</string>
+    <string name="status_error">שגיאה אחרונה: %1$s</string>
+    <string name="shizuku_down">לא פועל</string>
+    <string name="shizuku_ready">מוכן</string>
+    <string name="shizuku_needs_permission">פועל, F-Dex עוד לא אושר</string>
+    <string name="dex_on">פועל (מסך %1$d)</string>
+    <string name="dex_connecting">מפעיל…</string>
+    <string name="dex_off">כבוי</string>
+
+    <string name="button_start">פתח את DeX</string>
+    <string name="button_stop">עצור את DeX</string>
+    <string name="button_grant_shizuku">אשר את F-Dex ב-Shizuku</string>
+    <string name="button_open_shizuku">פתח את Shizuku</string>
+    <string name="button_add_tile">הוסף את כפתור DeX להגדרות המהירות</string>
+    <string name="toast_tile_exists">כפתור DeX כבר נמצא בהגדרות המהירות.</string>
+
+    <string name="density_title">גודל שולחן העבודה</string>
+    <string name="density_compact">קומפקטי (יותר תוכן על המסך)</string>
+    <string name="density_normal">רגיל</string>
+    <string name="density_large">גדול</string>
+
+    <string name="help_title">איך משתמשים</string>
+    <string name="help">1. Shizuku צריך לפעול.\n2. הוסף את כפתור DeX להגדרות המהירות והקש עליו.\n3. בפעם הראשונה אנדרואיד ישאל איזו אפליקציה תציג את שולחן העבודה: בחר \"One UI Home\" ואז \"תמיד\" (Always).\n4. מחוות הבית מחזירה לטלפון ו-DeX ממשיך לפעול ברקע. הקשה על ההתראה מחזירה אליו.\n5. כדי לסגור את DeX, הקש שוב על הכפתור או על \"עצור\" בהתראה. חלונות פתוחים עוברים למסך הטלפון.</string>
+
+    <string name="version">גרסה %1$s</string>
+</resources>

@@ -1,0 +1,172 @@
+package com.stastyle.fdex;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.StatusBarManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Icon;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import rikka.shizuku.Shizuku;
+
+/** Status and setup: Shizuku, the tile, the desktop density, and start / stop. */
+public final class MainActivity extends Activity implements DexController.Listener {
+
+    private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
+    private static final int REQ_SHIZUKU = 8;
+    private static final int[] DENSITY_IDS = {R.id.density_compact, R.id.density_normal, R.id.density_large};
+
+    private DexController dex;
+    private TextView status;
+    private Button shizukuButton;
+    private Button stopButton;
+
+    private final Shizuku.OnBinderReceivedListener binderReceived = () -> runOnUiThread(this::refresh);
+    private final Shizuku.OnBinderDeadListener binderDead = () -> runOnUiThread(this::refresh);
+    private final Shizuku.OnRequestPermissionResultListener permissionResult =
+            (code, result) -> runOnUiThread(this::refresh);
+
+    /** A user-facing line for a failure reason from {@link DexController#lastError()}. */
+    static String describe(Context c, String reason) {
+        if (reason == null) return "";
+        if (reason.equals(ShizukuLink.UNAVAILABLE)) return c.getString(R.string.error_shizuku_down);
+        if (reason.startsWith(ShizukuLink.DENIED)) return c.getString(R.string.error_shizuku_denied);
+        return reason;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        dex = DexController.get(this);
+        status = findViewById(R.id.status);
+        shizukuButton = findViewById(R.id.shizuku);
+        stopButton = findViewById(R.id.stop);
+
+        findViewById(R.id.start).setOnClickListener(v -> startActivity(new Intent(this, DexActivity.class)));
+        stopButton.setOnClickListener(v -> dex.stop());
+        shizukuButton.setOnClickListener(v -> onShizukuClicked());
+        findViewById(R.id.add_tile).setOnClickListener(v -> requestTile());
+
+        RadioGroup density = findViewById(R.id.density);
+        density.check(DENSITY_IDS[Math.max(0, Math.min(DENSITY_IDS.length - 1, Density.level(this)))]);
+        density.setOnCheckedChangeListener((group, id) -> {
+            for (int i = 0; i < DENSITY_IDS.length; i++) {
+                if (DENSITY_IDS[i] == id) Density.setLevel(this, i);
+            }
+        });
+
+        ((TextView) findViewById(R.id.version)).setText(getString(R.string.version, BuildConfig.VERSION_NAME));
+
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        Shizuku.addBinderReceivedListenerSticky(binderReceived);
+        Shizuku.addBinderDeadListener(binderDead);
+        Shizuku.addRequestPermissionResultListener(permissionResult);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        dex.addListener(this);
+        refresh();
+    }
+
+    @Override
+    protected void onStop() {
+        dex.removeListener(this);
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderReceived);
+        Shizuku.removeBinderDeadListener(binderDead);
+        Shizuku.removeRequestPermissionResultListener(permissionResult);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onDexStateChanged(DexController.State state) {
+        refresh();
+    }
+
+    private boolean shizukuGranted() {
+        try {
+            return ShizukuLink.binderReady() && !Shizuku.isPreV11()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void refresh() {
+        boolean running = ShizukuLink.binderReady();
+        boolean granted = shizukuGranted();
+        String shizuku = getString(!running ? R.string.shizuku_down
+                : granted ? R.string.shizuku_ready : R.string.shizuku_needs_permission);
+        String dexLine;
+        switch (dex.state()) {
+            case ON:
+                dexLine = getString(R.string.dex_on, dex.displayId());
+                break;
+            case CONNECTING:
+                dexLine = getString(R.string.dex_connecting);
+                break;
+            default:
+                dexLine = getString(R.string.dex_off);
+        }
+        StringBuilder sb = new StringBuilder()
+                .append(getString(R.string.status_shizuku, shizuku)).append('\n')
+                .append(getString(R.string.status_dex, dexLine));
+        if (dex.lastError() != null) {
+            sb.append('\n').append(getString(R.string.status_error, describe(this, dex.lastError())));
+        }
+        status.setText(sb);
+        shizukuButton.setVisibility(granted ? View.GONE : View.VISIBLE);
+        shizukuButton.setText(running ? R.string.button_grant_shizuku : R.string.button_open_shizuku);
+        stopButton.setEnabled(dex.isActive());
+    }
+
+    private void onShizukuClicked() {
+        if (!ShizukuLink.binderReady()) {
+            Intent open = getPackageManager().getLaunchIntentForPackage(SHIZUKU_PACKAGE);
+            if (open != null) {
+                startActivity(open);
+            } else {
+                Toast.makeText(this, R.string.error_shizuku_missing, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        try {
+            if (Shizuku.shouldShowRequestPermissionRationale()) {
+                // Denied before: Shizuku no longer asks; it has to be allowed in the Shizuku app.
+                Toast.makeText(this, R.string.error_shizuku_denied, Toast.LENGTH_LONG).show();
+                return;
+            }
+            Shizuku.requestPermission(REQ_SHIZUKU);
+        } catch (Throwable t) {
+            Toast.makeText(this, t.toString(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void requestTile() {
+        StatusBarManager sbm = getSystemService(StatusBarManager.class);
+        sbm.requestAddTileService(new ComponentName(this, FdexTileService.class),
+                getString(R.string.tile_label), Icon.createWithResource(this, R.drawable.ic_tile),
+                getMainExecutor(), result -> {
+                    if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                        Toast.makeText(this, R.string.toast_tile_exists, Toast.LENGTH_SHORT).show();
+                    }
+                });
+    }
+}

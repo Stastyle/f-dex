@@ -1,0 +1,8 @@
+{
+  "name": "F-Dex",
+  "package": "com.stastyle.fdex",
+  "version_code": 101,
+  "version_name": "1.01.01",
+  "min_sdk": 34,
+  "target_sdk": 35
+}

@@ -1,0 +1,31 @@
+name: CI
+
+# Unit tests and an (unsigned) release build on every push.
+#
+# Runs on the self-hosted runner on the home server (Docker on Proxmox, JDK 21 and
+# the Android SDK in the image). This repository is public, so the job runs only on
+# pushes to branches of this repository: there is no pull_request trigger, the
+# server never serves runs that come from forks, and a workflow from an outside
+# contributor needs the owner's approval. Release APKs are signed on the owner's PC,
+# never here.
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**/*.md", "assets/**", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests and release build
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
