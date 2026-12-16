@@ -2,6 +2,11 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.06.01
+
+- Fix: F-Dex now sees that Shizuku is installed. Until now, while Shizuku was not running, the first step of "Set up once" offered **Get** instead of **Open** and opened Shizuku's page in Google Play instead of Shizuku itself, so Shizuku could not be started from F-Dex.
+- "If something goes wrong" says how to start Shizuku again after a restart: with Wireless debugging, on Wi-Fi.
+
 ## v1.04.02
 
 - The page in the browser shows only what fits the moment: "Type the PIN" only while it asks for one, not next to "Disconnected" or "stopped on the phone".
