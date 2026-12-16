@@ -18,17 +18,23 @@ import android.view.View;
 import android.view.WindowManager;
 
 /**
- * The mouse of DeX on the TV, driven by the phone's touchpad: moves, clicks, drags, scrolls and
- * keys go into the DeX display as injected mouse and key events. Injected mouse events show no
- * pointer, so this draws one, as a small overlay window on the DeX display placed one pixel right
- * of and below the hot spot: input never passes through it (Android blocks input that passes
- * through another app's overlay). Main thread.
+ * The mouse of DeX on the TV, driven by the phone's touchpad. Moves, clicks, drags and scrolls go
+ * through a virtual mouse once DeX has one ({@link #useMouse}): DeX then draws the pointer itself,
+ * above every window, shared with any real mouse, and clicks land as a real mouse's do.
+ *
+ * <p>Without it they go into the DeX display as injected mouse events, which show no pointer, so
+ * this draws one, as a small overlay window placed one pixel right of and below the hot spot:
+ * input never passes through it (Android blocks input that passes through another app's overlay).
+ * DeX's own windows can cover that arrow. It shows from the touchpad's first move until the
+ * touchpad is left, so a real mouse on DeX never has a second, idle arrow next to its own.
+ *
+ * <p>Keys go into DeX as injected key events either way. Main thread.
  */
 final class TvPointer {
 
     private static final String TAG = FdexDisplayService.TAG;
-    /** The arrow's size in dp of the TV desktop. */
-    private static final int SIZE_DP = 24;
+    /** The arrow's size in TV pixels, the same at every desktop size. */
+    private static final int SIZE_PX = 32;
 
     private final Context app;
     private final DexController dex;
@@ -41,6 +47,12 @@ final class TvPointer {
     private WindowManager windows;
     private View arrow;
     private WindowManager.LayoutParams params;
+    /** The overlay was refused (no permission); the pointer works unseen. */
+    private boolean unseen;
+    /** The virtual mouse moves DeX's own pointer; no overlay. */
+    private boolean mouse;
+    /** Fractions of a mouse count or wheel notch, sent with the next report. */
+    private float restX, restY, restWheel, restPan;
 
     TvPointer(Context app, DexController dex, int displayId, int width, int height) {
         this.app = app;
@@ -52,18 +64,25 @@ final class TvPointer {
         y = height / 2f;
     }
 
+    /** DeX has the virtual mouse: from now on it draws the pointer and takes the clicks. */
+    void useMouse() {
+        hide();
+        mouse = true;
+    }
+
     /** Puts the arrow on the TV; without the overlay permission the pointer still works, unseen. */
-    void show() {
+    private void show() {
+        if (arrow != null || unseen) return;
         Display d = app.getSystemService(DisplayManager.class).getDisplay(displayId);
         if (d == null) {
             Log.w(TAG, "pointer: no display " + displayId);
+            unseen = true;
             return;
         }
         try {
             Context c = app.createDisplayContext(d)
                     .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
-            int size = Math.round(SIZE_DP * c.getResources().getDisplayMetrics().density);
-            WindowManager.LayoutParams p = new WindowManager.LayoutParams(size, size,
+            WindowManager.LayoutParams p = new WindowManager.LayoutParams(SIZE_PX, SIZE_PX,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -84,9 +103,11 @@ final class TvPointer {
             Log.i(TAG, "pointer shown on display " + displayId);
         } catch (RuntimeException e) {
             Log.w(TAG, "pointer overlay: " + e);
+            unseen = true;
         }
     }
 
+    /** Lets go of any button and takes the arrow off the TV until the next move. */
     void hide() {
         release();
         if (arrow != null) {
@@ -106,11 +127,18 @@ final class TvPointer {
         if (arrow != null) windows.updateViewLayout(arrow, params);
     }
 
-    /** Moves the pointer by a distance in TV pixels; drags while a button is down. */
+    /** Moves the pointer by a finger's travel on the touchpad, in phone pixels; drags while a button is down. */
     void moveBy(float dx, float dy) {
-        x = Math.max(0, Math.min(width - 1, x + dx));
-        y = Math.max(0, Math.min(height - 1, y + dy));
-        if (params != null) place();
+        if (mouse) {
+            report(dx, dy, 0, 0);  // DeX speeds up faster moves itself, as for any mouse
+            return;
+        }
+        // Faster swipes go further, so one swipe crosses the TV.
+        float gain = Math.min(3f, 1f + (float) Math.hypot(dx, dy) / 15f);
+        x = Math.max(0, Math.min(width - 1, x + dx * gain));
+        y = Math.max(0, Math.min(height - 1, y + dy * gain));
+        show();
+        if (arrow != null) place();
         send(buttons != 0 ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_HOVER_MOVE, 0, 0);
     }
 
@@ -118,6 +146,11 @@ final class TvPointer {
     void press(int button) {
         if (buttons != 0) return;
         buttons = button;
+        if (mouse) {
+            dex.mouseReport(buttons, 0, 0, 0, 0);
+            return;
+        }
+        show();
         downTime = SystemClock.uptimeMillis();
         send(MotionEvent.ACTION_DOWN, 0, 0);
     }
@@ -125,6 +158,10 @@ final class TvPointer {
     void release() {
         if (buttons == 0) return;
         buttons = 0;
+        if (mouse) {
+            dex.mouseReport(0, 0, 0, 0, 0);
+            return;
+        }
         send(MotionEvent.ACTION_UP, 0, 0);
     }
 
@@ -135,7 +172,26 @@ final class TvPointer {
 
     /** Scrolls by wheel notches: positive {@code v} scrolls up, positive {@code h} right. */
     void scroll(float h, float v) {
+        if (mouse) {
+            report(0, 0, v, h);
+            return;
+        }
+        show();
         send(MotionEvent.ACTION_SCROLL, h, v);
+    }
+
+    /** One virtual mouse report of the whole counts and notches so far; the fractions wait. */
+    private void report(float dx, float dy, float wheel, float pan) {
+        restX += dx;
+        restY += dy;
+        restWheel += wheel;
+        restPan += pan;
+        int ix = (int) restX, iy = (int) restY, iw = (int) restWheel, ip = (int) restPan;
+        restX -= ix;
+        restY -= iy;
+        restWheel -= iw;
+        restPan -= ip;
+        if (ix != 0 || iy != 0 || iw != 0 || ip != 0) dex.mouseReport(buttons, ix, iy, iw, ip);
     }
 
     private void send(int action, float h, float v) {

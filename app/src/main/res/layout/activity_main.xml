@@ -79,6 +79,12 @@
             android:orientation="vertical">
 
             <RadioButton
+                android:id="@+id/density_extra_compact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/density_extra_compact" />
+
+            <RadioButton
                 android:id="@+id/density_compact"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -111,6 +117,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/button_cast" />
+
+        <Button
+            android:id="@+id/touchpad"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/button_touchpad"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/cast_choose"

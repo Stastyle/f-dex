@@ -8,14 +8,18 @@ import android.media.AudioRecord;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.projection.MediaProjection;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 
 /**
  * The phone's media sound (apps that allow playback capture: video, music, games) as 48 kHz
- * stereo Opus, one RTP frame per 20 ms Opus packet. Runs on its own thread.
+ * stereo Opus, one RTP frame per 20 ms Opus packet. Runs on its own thread. The sound comes from
+ * the screen capture, or with DeX on the TV from the Shizuku service (see ShellSound).
  */
 final class AudioCapture {
 
@@ -30,7 +34,10 @@ final class AudioCapture {
 
     private final MediaProjection projection;
     private RtpSender sender;
+    /** The screen capture's sound; null once the service's is used instead. */
     private AudioRecord record;
+    /** The service's sound, PCM like record's; null while record is used. */
+    private ParcelFileDescriptor shellPcm;
     private MediaCodec codec;
     private Thread thread;
     private volatile boolean running;
@@ -84,27 +91,54 @@ final class AudioCapture {
         }
     }
 
+    /**
+     * Takes the sound from the Shizuku service instead (see DexController.soundOn), so that the
+     * screen capture can end; this owns {@code pcm} from now on. Before start.
+     */
+    void useShellSound(ParcelFileDescriptor pcm) {
+        if (record != null) {
+            record.release();
+            record = null;
+        }
+        shellPcm = pcm;
+    }
+
+    boolean fromShell() {
+        return shellPcm != null;
+    }
+
     /** Starts recording; every encoded packet goes to {@code sender}. */
     void start(RtpSender sender) {
         this.sender = sender;
-        record.startRecording();
+        if (record != null) record.startRecording();
         running = true;
         thread = new Thread(this::loop, "fdex-cast-audio");
         thread.start();
-        Log.i(TAG, "audio capture opus " + RATE + " Hz via " + codec.getName());
+        Log.i(TAG, "audio capture opus " + RATE + " Hz via " + codec.getName()
+                + (shellPcm != null ? " from the Shizuku service" : ""));
     }
 
     private void loop() {
         byte[] pcm = new byte[CHUNK_FRAMES * BYTES_PER_FRAME];
+        InputStream shell = shellPcm == null ? null : new FileInputStream(shellPcm.getFileDescriptor());
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long anchorNs = -1;
         long frames = 0;
         try {
             while (running) {
-                int n = record.read(pcm, 0, pcm.length);
-                if (n <= 0) {
-                    if (n < 0) Log.w(TAG, "audio read: " + n);
-                    continue;
+                int n;
+                if (shell != null) {
+                    if (!readFully(shell, pcm)) {
+                        if (running) Log.w(TAG, "the Shizuku service stopped the sound");
+                        return;
+                    }
+                    n = pcm.length;
+                } else {
+                    n = record.read(pcm, 0, pcm.length);
+                    if (n <= 0) {
+                        if (n < 0) Log.w(TAG, "audio read: " + n);
+                        continue;
+                    }
                 }
                 long now = System.nanoTime();
                 int chunk = n / BYTES_PER_FRAME;
@@ -125,9 +159,19 @@ final class AudioCapture {
                 }
                 drain(info);
             }
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             if (running) Log.w(TAG, "audio capture stopped: " + e);
         }
+    }
+
+    /** Fills {@code b} from {@code in}; false at its end. */
+    private static boolean readFully(InputStream in, byte[] b) throws IOException {
+        for (int n = 0; n < b.length; ) {
+            int r = in.read(b, n, b.length - n);
+            if (r < 0) return false;
+            n += r;
+        }
+        return true;
     }
 
     private void drain(MediaCodec.BufferInfo info) {
@@ -154,6 +198,13 @@ final class AudioCapture {
             try {
                 record.stop();
             } catch (IllegalStateException ignored) {
+            }
+        }
+        if (shellPcm != null) {
+            // Ends a read in progress, and the service's capture with its next write.
+            try {
+                shellPcm.close();
+            } catch (IOException ignored) {
             }
         }
         if (thread != null) {

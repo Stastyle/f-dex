@@ -1,6 +1,8 @@
 package com.stastyle.fdex;
 
+import android.os.ParcelFileDescriptor;
 import android.view.KeyEvent;
+import com.stastyle.fdex.IFdexTouch;
 import android.view.MotionEvent;
 import android.view.Surface;
 
@@ -27,4 +29,31 @@ interface IFdexDisplay {
     /** Events in display coordinates; the service sets the display id. */
     oneway void injectMotion(in MotionEvent event) = 6;
     oneway void injectKey(in KeyEvent event) = 7;
+
+    /**
+     * Plugs in a virtual mouse (VirtualMouse) and ties it to the display; false, with the reason
+     * in {@link #lastError}, if the kernel refused it.
+     */
+    boolean mouseOn() = 8;
+    /** One report of the virtual mouse: see VirtualMouse.report. */
+    oneway void mouseReport(int buttons, int dx, int dy, int wheel, int pan) = 9;
+    /** Unplugs the virtual mouse. */
+    oneway void mouseOff() = 10;
+
+    /**
+     * Reads the phone's touchscreen for the touchpad (see TouchScreen) and hands each change of
+     * the fingers to {@code to}, until touchOff; false, with the reason in {@link #lastError}, if
+     * it cannot be read.
+     */
+    boolean touchOn(IFdexTouch to) = 11;
+    /** Stops reading the touchscreen. */
+    oneway void touchOff() = 12;
+
+    /**
+     * Captures the phone's media sound (see ShellSound) at {@code rate} Hz, for a cast that does
+     * without the screen capture: returns the read end of a pipe of interleaved 16-bit stereo PCM,
+     * which flows until the app closes it; null, with the reason in {@link #lastError}, if Android
+     * refused. A new call ends the previous capture.
+     */
+    ParcelFileDescriptor soundOn(int rate) = 13;
 }

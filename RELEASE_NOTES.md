@@ -2,6 +2,19 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.02.03
+
+- Even lower delay on the TV: a 50 ms playout delay (was 150 ms). 60 frames per second looked smoother but lagged behind the mouse on a Chromecast, so it stays at 30.
+- The touchpad now moves DeX's own pointer (through a virtual USB mouse), so the pointer stays above every window, including folders and apps opened on the desktop, and clicks land as a real mouse's. Android's pointer speed setting applies to it.
+- The touchpad follows the whole stroke: it no longer stops after a small move until the finger lifts (Android's accessibility input filter took the touch away from it once the pointer moved; F-Dex now reads the touchscreen below that filter while the touchpad is open).
+- No more still arrow in the middle of the TV next to a real mouse's pointer.
+- The pointer shows on the TV even while Google Messages (or another app with privacy-sensitive content) is open: with DeX on the TV, the sound now comes through Shizuku and the screen capture ends, since Android hides the pointer from any running screen capture.
+- **Touchpad** button in the app and in the casting notification.
+- New desktop size "Extra compact" (most on screen; on the TV a 2560 x 1440 dp desktop).
+- Changing the desktop size while DeX is on the TV applies at once, without casting again.
+- The TV pointer keeps the same size at every desktop size.
+- For testing stream settings without a new build: `adb shell setprop debug.fdex.cast "fps=60 delay=40"` (also `kbps`, `audio=0`, `log=1`), read when a cast starts.
+
 ## v1.02.02
 
 - Casting gives the TV its own DeX desktop at 1920x1080, sharp and full screen, while the phone goes back to its normal screen (like Wireless DeX). If DeX was open on the phone, it moves to the TV.

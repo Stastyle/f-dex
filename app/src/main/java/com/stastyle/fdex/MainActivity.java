@@ -24,7 +24,9 @@ public final class MainActivity extends Activity implements DexController.Listen
     private static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
     private static final int REQ_SHIZUKU = 8;
     private static final int REQ_AUDIO = 9;
-    private static final int[] DENSITY_IDS = {R.id.density_compact, R.id.density_normal, R.id.density_large};
+    /** By {@link Density} level. */
+    private static final int[] DENSITY_IDS = {
+            R.id.density_compact, R.id.density_normal, R.id.density_large, R.id.density_extra_compact};
 
     private DexController dex;
     private CastController cast;
@@ -32,6 +34,7 @@ public final class MainActivity extends Activity implements DexController.Listen
     private Button shizukuButton;
     private Button stopButton;
     private Button castStopButton;
+    private Button touchpadButton;
 
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> runOnUiThread(this::refresh);
     private final Shizuku.OnBinderDeadListener binderDead = () -> runOnUiThread(this::refresh);
@@ -63,6 +66,7 @@ public final class MainActivity extends Activity implements DexController.Listen
         shizukuButton = findViewById(R.id.shizuku);
         stopButton = findViewById(R.id.stop);
         castStopButton = findViewById(R.id.cast_stop);
+        touchpadButton = findViewById(R.id.touchpad);
 
         findViewById(R.id.start).setOnClickListener(v -> startActivity(new Intent(this, DexActivity.class)));
         stopButton.setOnClickListener(v -> dex.stop());
@@ -73,6 +77,7 @@ public final class MainActivity extends Activity implements DexController.Listen
         findViewById(R.id.cast).setOnClickListener(v -> startActivity(CastActivity.intent(this, false)));
         findViewById(R.id.cast_choose).setOnClickListener(v -> startActivity(CastActivity.intent(this, true)));
         castStopButton.setOnClickListener(v -> cast.stop());
+        touchpadButton.setOnClickListener(v -> startActivity(TouchpadActivity.intent(this)));
         findViewById(R.id.add_cast_tile).setOnClickListener(v -> requestTile(CastTileService.class,
                 R.string.cast_tile_label, R.drawable.ic_cast, R.string.toast_cast_tile_exists));
         CheckBox audio = findViewById(R.id.cast_audio);
@@ -95,6 +100,7 @@ public final class MainActivity extends Activity implements DexController.Listen
             for (int i = 0; i < DENSITY_IDS.length; i++) {
                 if (DENSITY_IDS[i] == id) Density.setLevel(this, i);
             }
+            DexController.get(this).densityChanged();
         });
 
         ((TextView) findViewById(R.id.version)).setText(getString(R.string.version, BuildConfig.VERSION_NAME));
@@ -183,6 +189,7 @@ public final class MainActivity extends Activity implements DexController.Listen
         shizukuButton.setText(running ? R.string.button_grant_shizuku : R.string.button_open_shizuku);
         stopButton.setEnabled(dex.isActive());
         castStopButton.setEnabled(cast.isActive());
+        touchpadButton.setVisibility(dex.onTv() ? View.VISIBLE : View.GONE);
     }
 
     private void onShizukuClicked() {

@@ -231,6 +231,32 @@ public class RtpSenderTest {
     }
 
     @Test
+    public void receiverLogCountsHowEarlyFramesAreShown() {
+        // Frame 1000: ack sent, then shown 30 ms early. Frame 4000: shown 5 ms late.
+        ByteBuffer b = ByteBuffer.allocate(12 + 16 + 12);
+        b.put((byte) (0x80 | RtpSender.APP_RECEIVER_LOG)).put((byte) RtpSender.RTCP_APP).putShort((short) 9)
+                .putInt(RECEIVER_SSRC).putInt(0x43415354);
+        b.putInt(1000).putInt(1 << 24 | 777).putShort((short) 0).putShort((short) (11 << 12 | 2))
+                .putShort((short) 30).putShort((short) (12 << 12 | 9));
+        b.putInt(4000).putInt(777).putShort((short) -5).putShort((short) (12 << 12 | 40));
+        byte[] packet = b.array();
+        RtpSender.dispatch(packet, packet.length, Collections.singletonList(sender), T0);
+        // The receiver repeats frames in its next reports; they count once.
+        RtpSender.dispatch(packet, packet.length, Collections.singletonList(sender), T0);
+        assertEquals(" shown=2 late=1 early=-5/12/30ms", sender.takeShownStats());
+        assertEquals("", sender.takeShownStats());
+    }
+
+    @Test
+    public void gapStatsSkipPauses() {
+        assertEquals("", sender.takeGapStats());
+        long[] captures = {0, 33, 66, 104, 1104, 1134};  // a pause from 104 to 1104 ms
+        for (long t : captures) sender.sendFrame(frame(50, 1), 50, t == 0, T0 + t * MS, T0 + t * MS);
+        assertEquals(" gap=30.0/33.5/38.0ms", sender.takeGapStats());
+        assertEquals("", sender.takeGapStats());
+    }
+
+    @Test
     public void senderReportCarriesNtpAndRtpTime() {
         ByteBuffer sr = ByteBuffer.wrap(sender.senderReport(T0 + 500 * MS));
         long ntp = sr.getLong(8);

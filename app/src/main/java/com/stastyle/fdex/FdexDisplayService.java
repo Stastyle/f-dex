@@ -6,13 +6,18 @@ import android.hardware.display.VirtualDisplay;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.ParcelFileDescriptor;
 import android.os.Process;
+import android.os.RemoteException;
 import android.util.Log;
+import android.view.Display;
+import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.concurrent.Callable;
@@ -23,7 +28,7 @@ import java.util.concurrent.TimeUnit;
  * Shizuku user service: a process Shizuku starts under the shell identity (uid 2000, which holds
  * ADD_TRUSTED_DISPLAY and INJECT_EVENTS) with this APK on its classpath, alive while the app stays
  * bound. It creates the virtual display that One UI turns into a DeX desktop, and injects the
- * touch, mouse and key events the app forwards into it.
+ * touch, mouse and key events the app forwards into it, or plugs in a virtual mouse for them.
  *
  * <p>All display work runs on one HandlerThread; injection runs on the calling binder thread.
  */
@@ -49,6 +54,9 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             | 1 << 17;  // ALLOWS_CONTENT_MODE_SWITCH  (= 146625 in all)
 
     private static final long CALL_TIMEOUT_MS = 5000;
+    /** How often, and how many times, to look for the virtual mouse until Android has it. */
+    private static final long MOUSE_LOOK_MS = 100;
+    private static final int MOUSE_LOOKS = 30;
 
     private final Context context;
     private final Handler handler;
@@ -59,6 +67,17 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private Object inputManager;
     private Method injectMethod;
     private Method setDisplayIdMethod;
+    private Object inputBinder;
+    /** The display's unique id, by which input devices are tied to it; null if unknown. */
+    private volatile String displayUniqueId;
+    private final Object mouseLock = new Object();
+    private VirtualMouse mouse;
+    /** Android's descriptor of the virtual mouse once it is tied to the display. */
+    private String mouseTiedAs;
+    private final Object touchLock = new Object();
+    private TouchScreen touch;
+    private final Object soundLock = new Object();
+    private ShellSound sound;
 
     /** Constructor used by Shizuku (API 13+). */
     public FdexDisplayService(Context context) {
@@ -93,6 +112,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             height = h;
             dpi = density;
             displayId = vd.getDisplay().getDisplayId();
+            displayUniqueId = uniqueId(vd.getDisplay());
             Log.i(TAG, "display created id=" + displayId + " " + w + "x" + h + "@" + density + " flags=" + FLAGS);
             return displayId;
         });
@@ -128,11 +148,15 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     }
 
     private void release() {
+        soundOff();
+        touchOff();
+        mouseOff();
         if (display == null) return;
         Log.i(TAG, "display released id=" + displayId);
         display.release();
         display = null;
         displayId = -1;
+        displayUniqueId = null;
     }
 
     @Override
@@ -166,6 +190,192 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         } catch (Throwable t) {
             lastError = "inject: " + root(t);
             Log.w(TAG, lastError);
+        }
+    }
+
+    @Override
+    public boolean mouseOn() {
+        synchronized (mouseLock) {
+            if (mouse != null) return true;
+            VirtualMouse m = new VirtualMouse();
+            try {
+                m.open();
+            } catch (Exception e) {
+                lastError = "mouse: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+            mouse = m;
+            Log.i(TAG, "virtual mouse on");
+            String display = displayUniqueId;
+            if (display != null) tieMouse(m, display, MOUSE_LOOKS);
+            return true;
+        }
+    }
+
+    @Override
+    public void mouseReport(int buttons, int dx, int dy, int wheel, int pan) {
+        synchronized (mouseLock) {
+            if (mouse == null) return;
+            try {
+                mouse.report(buttons, dx, dy, wheel, pan);
+            } catch (Exception e) {
+                lastError = "mouse: " + root(e);
+                Log.w(TAG, lastError);
+            }
+        }
+    }
+
+    @Override
+    public void mouseOff() {
+        synchronized (mouseLock) {
+            if (mouse == null) return;
+            mouse.close();
+            mouse = null;
+            if (mouseTiedAs != null) {
+                try {
+                    inputMethod("removeUniqueIdAssociationByDescriptor", String.class).invoke(input(), mouseTiedAs);
+                } catch (Exception e) {
+                    Log.w(TAG, "mouse untie: " + root(e));
+                }
+                mouseTiedAs = null;
+            }
+            Log.i(TAG, "virtual mouse off");
+        }
+    }
+
+    @Override
+    public boolean touchOn(IFdexTouch to) {
+        synchronized (touchLock) {
+            if (touch != null) touch.stop();
+            touch = null;
+            try {
+                touch = TouchScreen.open(xy -> {
+                    try {
+                        to.fingers(xy);
+                        return true;
+                    } catch (RemoteException e) {
+                        return false;  // the app is gone
+                    }
+                });
+            } catch (Exception e) {
+                lastError = "touch: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+            Log.i(TAG, "touchscreen read for the touchpad: " + touch);
+            return true;
+        }
+    }
+
+    @Override
+    public void touchOff() {
+        synchronized (touchLock) {
+            if (touch == null) return;
+            touch.stop();
+            touch = null;
+            Log.i(TAG, "touchscreen no longer read");
+        }
+    }
+
+    @Override
+    public ParcelFileDescriptor soundOn(int rate) {
+        synchronized (soundLock) {
+            soundOff();
+            ParcelFileDescriptor[] pipe = null;
+            try {
+                pipe = ParcelFileDescriptor.createPipe();
+                sound = ShellSound.start(context, rate, pipe[1]);
+            } catch (Exception e) {
+                if (pipe != null) {
+                    closeQuietly(pipe[0]);
+                    closeQuietly(pipe[1]);
+                }
+                lastError = "sound: " + root(e);
+                Log.w(TAG, lastError);
+                return null;
+            }
+            Log.i(TAG, "sound captured for the cast at " + rate + " Hz");
+            return pipe[0];  // closed here once sent
+        }
+    }
+
+    private void soundOff() {
+        synchronized (soundLock) {
+            if (sound == null) return;
+            sound.stop();
+            sound = null;
+        }
+    }
+
+    private static void closeQuietly(ParcelFileDescriptor fd) {
+        try {
+            fd.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    /**
+     * Ties the virtual mouse to the DeX display, so that its pointer is on the TV whichever display
+     * other mice use. Android has the mouse only a moment after it is plugged in, so this looks for
+     * it a few times; until then the mouse goes where other mice do.
+     */
+    private void tieMouse(VirtualMouse m, String display, int looksLeft) {
+        handler.postDelayed(() -> {
+            synchronized (mouseLock) {
+                if (mouse != m) return;
+                try {
+                    String descriptor = mouseDescriptor();
+                    if (descriptor == null) {
+                        if (looksLeft > 1) {
+                            tieMouse(m, display, looksLeft - 1);
+                        } else {
+                            Log.w(TAG, "virtual mouse not among the input devices");
+                        }
+                        return;
+                    }
+                    inputMethod("addUniqueIdAssociationByDescriptor", String.class, String.class)
+                            .invoke(input(), descriptor, display);
+                    mouseTiedAs = descriptor;
+                    Log.i(TAG, "virtual mouse tied to " + display);
+                } catch (Exception e) {
+                    Log.w(TAG, "mouse tie: " + root(e));
+                }
+            }
+        }, MOUSE_LOOK_MS);
+    }
+
+    /** Android's descriptor of the virtual mouse; null while Android does not have it yet. */
+    private String mouseDescriptor() throws ReflectiveOperationException {
+        Object im = input();
+        for (int id : (int[]) inputMethod("getInputDeviceIds").invoke(im)) {
+            InputDevice d = (InputDevice) inputMethod("getInputDevice", int.class).invoke(im, id);
+            if (d != null && VirtualMouse.NAME.equals(d.getName())) return d.getDescriptor();
+        }
+        return null;
+    }
+
+    /** The input manager's binder interface, IInputManager. */
+    private synchronized Object input() throws ReflectiveOperationException {
+        if (inputBinder == null) {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder binder = (IBinder) sm.getMethod("getService", String.class).invoke(null, "input");
+            inputBinder = Class.forName("android.hardware.input.IInputManager$Stub")
+                    .getMethod("asInterface", IBinder.class).invoke(null, binder);
+        }
+        return inputBinder;
+    }
+
+    private static Method inputMethod(String name, Class<?>... params) throws ReflectiveOperationException {
+        return Class.forName("android.hardware.input.IInputManager").getMethod(name, params);
+    }
+
+    private static String uniqueId(Display d) {
+        try {
+            return (String) Display.class.getMethod("getUniqueId").invoke(d);
+        } catch (ReflectiveOperationException e) {
+            Log.w(TAG, "display unique id: " + root(e));
+            return null;
         }
     }
 

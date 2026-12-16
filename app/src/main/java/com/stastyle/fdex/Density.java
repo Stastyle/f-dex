@@ -8,9 +8,16 @@ import android.content.Context;
  */
 final class Density {
 
-    static final float[] FACTORS = {0.65f, 0.762f, 0.9f};
-    /** On a 1080p TV, per level: Normal (tvdpi) gives a 1442 x 811 dp desktop. */
-    static final int[] TV_DPI = {160, 213, 266};
+    /**
+     * Per level, as stored in the settings: Compact, Normal, Large, then Extra compact (added
+     * last so saved levels keep their meaning).
+     */
+    static final float[] FACTORS = {0.65f, 0.762f, 0.9f, 0.55f};
+    /**
+     * On a 1080p TV, per level: Normal (tvdpi) gives a 1442 x 811 dp desktop, Extra compact a
+     * 2560 x 1440 dp one.
+     */
+    static final int[] TV_DPI = {160, 213, 266, 120};
     static final int DEFAULT_LEVEL = 1;
     private static final int MIN_DPI = 120;
     private static final String PREFS = "fdex";

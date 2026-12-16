@@ -12,7 +12,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 |---|---|
 | Package | `com.stastyle.fdex` |
 | Min Android | 14 (API 34), Samsung One UI with DeX |
-| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the pointer on the TV, granted through Shizuku); Shizuku for the shell-level parts |
+| Permissions | Notifications, foreground service, internet, screen capture, microphone (only to capture the phone's sound for casting), display over other apps (the touchpad's own pointer on the TV, only where DeX cannot draw it; granted through Shizuku); Shizuku for the shell-level parts |
 | Entry point | Quick-settings tiles "DeX" and "Cast", or the F-Dex app |
 | Logcat tag | `FDex` |
 
@@ -29,7 +29,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification to go back.
 5. To end DeX, tap the tile again or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The F-Dex app also sets the desktop size (Compact, Normal, Large).
+The F-Dex app also sets the desktop size (Extra compact, Compact, Normal, Large). While DeX is on the TV, a new size applies at once.
 
 ### Casting to a Chromecast over the hotspot
 
@@ -38,7 +38,7 @@ The F-Dex app also sets the desktop size (Compact, Normal, Large).
 3. F-Dex finds the Chromecast on the hotspot or Wi-Fi network and connects. If it finds several, it asks which one; if it finds none, you can search again or type the TV's address.
 4. Android asks to allow screen capture: choose **Entire screen**. With Shizuku running, F-Dex allows this once through Shizuku so Android stops asking.
 5. The TV shows its own DeX desktop at 1920x1080, and the phone goes back to its normal screen. If DeX was open on the phone, it moves to the TV.
-6. To control DeX on the TV, tap the notification: the phone becomes a touchpad and keyboard (see below).
+6. To control DeX on the TV, tap **Touchpad** in the app or in the notification: the phone becomes a touchpad and keyboard (see below).
 7. **Play the sound on the TV** sends the phone's media sound too (Android asks for the microphone permission for this; only playback is captured, never the microphone).
 8. To end casting, tap the tile again, **Stop casting** in the app or the touchpad, or **Stop** in the notification. If casting started DeX, DeX ends with it and its windows move to the phone screen.
 
@@ -48,7 +48,7 @@ Without Shizuku, or with **Show DeX on the TV** turned off, the TV mirrors the p
 
 The touchpad:
 
-- One finger moves the pointer; a tap clicks; a faster swipe moves further.
+- One finger moves DeX's own pointer, which stays above every window; a tap clicks; a faster swipe moves further (Android's pointer speed setting applies).
 - Two fingers: a tap is a right click, a drag scrolls.
 - Touch and hold, then move, to drag (a short vibration marks the start).
 - **Back** sends Back to DeX; **Keyboard** opens the phone's keyboard, which types into DeX.
@@ -67,9 +67,10 @@ Casting:
 - **CastService** is the mediaProjection foreground service with the "Casting to …" notification; **CastController** runs the session.
 - **CastChannel** / **CastProto** speak the Cast V2 control protocol over TLS: launch the mirroring receiver, then OFFER/ANSWER over the webrtc namespace.
 - **VideoCapture** (H.264, VP8 fallback, 1920x1080 30 fps) and **AudioCapture** (Opus, playback capture) feed **RtpSender**, which encrypts frames with AES-128-CTR and handles the receiver's RTCP feedback (key-frame requests, ACKs and resends).
-- DeX on the TV: **DexController** points the DeX display straight at the video encoder's input surface, resized to 1920x1080 at TV density, so the TV gets a native desktop rather than a scaled copy of the phone. Screen capture is still used for the sound, and for mirroring when DeX cannot go to the TV.
-- **TouchpadActivity** turns phone touches into mouse events for the DeX display; **TvPointer** injects them and draws the pointer as a small overlay window on that display, since injected mouse events show no pointer of their own.
-- Latency: the encoder runs in low-latency mode (no B-frames, one frame in flight, repeats the last frame so a still screen keeps flowing) and the receiver is asked for a 150 ms playout delay instead of Chrome's 400 ms.
+- DeX on the TV: **DexController** points the DeX display straight at the video encoder's input surface, resized to 1920x1080 at TV density, so the TV gets a native desktop rather than a scaled copy of the phone. The sound then comes from the shell-side service (**ShellSound**: an audio policy that copies media playback to a recorder while the phone keeps playing it, as scrcpy does), and the screen capture ends: while any screen capture runs, Android hides the pointer whenever an app with privacy-sensitive content (for example Google Messages) is open. Screen capture is still used for mirroring when DeX cannot go to the TV, and for the sound if the service cannot capture it.
+- **TouchpadActivity** turns phone touches into mouse moves, clicks and scrolls; **TvPointer** sends them to **VirtualMouse**, a USB mouse that the shell-side service plugs in through the kernel's uhid driver (`/dev/uhid`, which the shell user may open) and ties to the DeX display. DeX then draws its own pointer above every window and takes the clicks as a real mouse's. While the touchpad is in front, the service also reads the phone's touchscreen for it (**TouchScreen**, from `/dev/input`, which the shell user may read): when an accessibility service filters input, Android's filter lets one input device stream at a time, so once the virtual mouse moved it cancelled the finger's touch and the touchpad stopped after the first move. Read below that filter, the whole stroke reaches the touchpad. Where uhid is refused, TvPointer injects mouse events instead and draws its own arrow as an overlay window, shown only while the touchpad is in use. A real mouse or keyboard on the phone works on the TV directly.
+- Latency: the encoder runs in low-latency mode (no B-frames, one frame in flight, repeats the last frame so a still screen keeps flowing) and the receiver is asked for a 50 ms playout delay instead of Chrome's 400 ms.
+- Tuning without a new build (**CastTuning**): `adb shell setprop debug.fdex.cast "fps=60 delay=40 kbps=8000 audio=0 log=1"`, read when a cast starts; anything not given keeps its default, `""` resets. The stats line in `adb logcat -s FDex` then shows the capture gaps (`gap=min/avg/max`) and, with `log=1`, the receiver's playout events.
 
 Everything stays at the shell/ADB permission level: no root, no system app, no SELinux changes.
 
@@ -79,6 +80,7 @@ Everything stays at the shell/ADB permission level: no root, no system app, no S
 - Not yet tested: folding the phone while DeX is open, and a physical keyboard or mouse.
 - Casting is a fixed 1920x1080. When the TV mirrors the phone (no Shizuku, or DeX on the TV turned off), the phone screen is letterboxed. Apps that block screen capture (some video apps) show black.
 - The phone keyboard types only what a US keyboard can (English letters, digits, symbols). For Hebrew, use the DeX keyboard on the TV.
+- If the shell-side service cannot capture the sound, F-Dex keeps the screen capture for it, and the pointer then does not show on the TV while an app with privacy-sensitive content (for example Google Messages) is open on the DeX desktop. It still moves and clicks; minimise or close that app to see it again.
 
 ## Hebrew / עברית
 
