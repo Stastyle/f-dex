@@ -9,6 +9,7 @@ import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
@@ -20,6 +21,7 @@ import android.view.Surface;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -28,7 +30,8 @@ import java.util.concurrent.TimeUnit;
  * Shizuku user service: a process Shizuku starts under the shell identity (uid 2000, which holds
  * ADD_TRUSTED_DISPLAY and INJECT_EVENTS) with this APK on its classpath, alive while the app stays
  * bound. It creates the virtual display that One UI turns into a DeX desktop, and injects the
- * touch, mouse and key events the app forwards into it, or plugs in a virtual mouse for them.
+ * touch, mouse and key events the app forwards into it, or plugs in a virtual mouse and keyboard
+ * for them.
  *
  * <p>All display work runs on one HandlerThread; injection runs on the calling binder thread.
  */
@@ -42,6 +45,9 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
      * a TRUSTED, PUBLIC display without OWN_CONTENT_ONLY, AUTO_MIRROR or
      * SHOULD_SHOW_SYSTEM_DECORATIONS; with it the display can host tasks, gets system decorations
      * and WMShell makes it desktop-first, which is what brings up the DeX launcher and taskbar.
+     *
+     * <p>OWN_FOCUS keeps DeX's focused window while the phone's screen has the focus, as it does
+     * while the touchpad is in front: the keys the touchpad types still reach DeX.
      */
     static final int FLAGS =
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC              // 1
@@ -51,12 +57,19 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             | 1 << 11   // OWN_DISPLAY_GROUP
             | 1 << 12   // ALWAYS_UNLOCKED
             | 1 << 13   // TOUCH_FEEDBACK_DISABLED
-            | 1 << 17;  // ALLOWS_CONTENT_MODE_SWITCH  (= 146625 in all)
+            | 1 << 14   // OWN_FOCUS
+            | 1 << 17;  // ALLOWS_CONTENT_MODE_SWITCH  (= 163009 in all)
+
+    /** WindowManager's display IME policies: the keyboard shows on the display itself, or on the phone's. */
+    static final int IME_LOCAL = 0;
+    static final int IME_ON_PHONE = 1;  // DISPLAY_IME_POLICY_FALLBACK_DISPLAY
 
     private static final long CALL_TIMEOUT_MS = 5000;
     /** How often, and how many times, to look for the virtual mouse until Android has it. */
     private static final long MOUSE_LOOK_MS = 100;
     private static final int MOUSE_LOOKS = 30;
+    /** How long the virtual keyboard's keys take through the kernel and Android's input reader, at most. */
+    private static final long KEYBOARD_PASS_MS = 40;
 
     private final Context context;
     private final Handler handler;
@@ -74,6 +87,12 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private VirtualMouse mouse;
     /** Android's descriptor of the virtual mouse once it is tied to the display. */
     private String mouseTiedAs;
+    private final Object keyboardLock = new Object();
+    private VirtualKeyboard keyboard;
+    /** Android's descriptor of the virtual keyboard, by which it is tied to the display. */
+    private String keyboardTiedAs;
+    /** When the virtual keyboard last typed (uptime ms). */
+    private volatile long keyboardTypedAt;
     private final Object touchLock = new Object();
     private TouchScreen touch;
     private final Object soundLock = new Object();
@@ -150,6 +169,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private void release() {
         soundOff();
         touchOff();
+        keyboardOff();
         mouseOff();
         if (display == null) return;
         Log.i(TAG, "display released id=" + displayId);
@@ -177,6 +197,10 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
 
     @Override
     public void injectKey(KeyEvent event) {
+        // The app's calls come one at a time, in order. Keys the virtual keyboard typed take a
+        // moment through the kernel; keys injected right after them wait rather than overtake them.
+        long wait = keyboardTypedAt + KEYBOARD_PASS_MS - SystemClock.uptimeMillis();
+        if (wait > 0) SystemClock.sleep(wait);
         inject(event);
     }
 
@@ -189,6 +213,24 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             injectMethod.invoke(inputManager, event, 0); // INJECT_INPUT_EVENT_MODE_ASYNC
         } catch (Throwable t) {
             lastError = "inject: " + root(t);
+            Log.w(TAG, lastError);
+        }
+    }
+
+    @Override
+    public void setImePolicy(int policy) {
+        int id = displayId;
+        if (id < 0) return;
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder binder = (IBinder) sm.getMethod("getService", String.class).invoke(null, "window");
+            Object wm = Class.forName("android.view.IWindowManager$Stub")
+                    .getMethod("asInterface", IBinder.class).invoke(null, binder);
+            Class.forName("android.view.IWindowManager").getMethod("setDisplayImePolicy", int.class, int.class)
+                    .invoke(wm, id, policy);
+            Log.i(TAG, "keyboard policy of display " + id + ": " + policy);
+        } catch (Exception e) {
+            lastError = "ime policy: " + root(e);
             Log.w(TAG, lastError);
         }
     }
@@ -242,6 +284,114 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             }
             Log.i(TAG, "virtual mouse off");
         }
+    }
+
+    @Override
+    public boolean keyboardOn() {
+        synchronized (keyboardLock) {
+            if (keyboard != null) return true;
+            String display = displayUniqueId;
+            if (display == null) {
+                lastError = "keyboard: no display";
+                return false;
+            }
+            // Tied before it is plugged in, by the descriptor Android will give it: not for a
+            // moment does it type into, or count as a keyboard of, the phone's own screen, which
+            // would put the phone's keyboard away.
+            String descriptor = Uhid.androidDescriptor(VirtualKeyboard.NAME);
+            try {
+                inputMethod("addUniqueIdAssociationByDescriptor", String.class, String.class)
+                        .invoke(input(), descriptor, display);
+            } catch (Exception e) {
+                lastError = "keyboard tie: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+            keyboardTiedAs = descriptor;
+            VirtualKeyboard k = new VirtualKeyboard();
+            try {
+                k.open();
+            } catch (Exception e) {
+                untieKeyboard();
+                lastError = "keyboard: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+            keyboard = k;
+            Log.i(TAG, "virtual keyboard on, tied to " + display);
+            checkKeyboardTie(k, MOUSE_LOOKS);
+            return true;
+        }
+    }
+
+    @Override
+    public void keyboardReports(byte[] reports) {
+        synchronized (keyboardLock) {
+            if (keyboard == null) return;
+            try {
+                for (int at = 0; at + VirtualKeyboard.REPORT_SIZE <= reports.length; at += VirtualKeyboard.REPORT_SIZE) {
+                    keyboard.report(Arrays.copyOfRange(reports, at, at + VirtualKeyboard.REPORT_SIZE));
+                }
+            } catch (Exception e) {
+                lastError = "keyboard: " + root(e);
+                Log.w(TAG, lastError);
+            }
+            keyboardTypedAt = SystemClock.uptimeMillis();
+        }
+    }
+
+    @Override
+    public void keyboardOff() {
+        synchronized (keyboardLock) {
+            if (keyboard == null) return;
+            keyboard.close();
+            keyboard = null;
+            untieKeyboard();
+            Log.i(TAG, "virtual keyboard off");
+        }
+    }
+
+    private void untieKeyboard() {
+        if (keyboardTiedAs == null) return;
+        try {
+            inputMethod("removeUniqueIdAssociationByDescriptor", String.class).invoke(input(), keyboardTiedAs);
+        } catch (Exception e) {
+            Log.w(TAG, "keyboard untie: " + root(e));
+        }
+        keyboardTiedAs = null;
+    }
+
+    /**
+     * Once Android has the virtual keyboard, makes sure it got the descriptor it was tied by (it
+     * gets another while a device of the same name is still there) and ties it by its own if not.
+     */
+    private void checkKeyboardTie(VirtualKeyboard k, int looksLeft) {
+        handler.postDelayed(() -> {
+            synchronized (keyboardLock) {
+                if (keyboard != k) return;
+                try {
+                    String descriptor = descriptorOf(VirtualKeyboard.NAME);
+                    if (descriptor == null) {
+                        if (looksLeft > 1) {
+                            checkKeyboardTie(k, looksLeft - 1);
+                        } else {
+                            Log.w(TAG, "virtual keyboard not among the input devices");
+                        }
+                        return;
+                    }
+                    if (descriptor.equals(keyboardTiedAs)) return;
+                    untieKeyboard();
+                    String display = displayUniqueId;
+                    if (display == null) return;
+                    inputMethod("addUniqueIdAssociationByDescriptor", String.class, String.class)
+                            .invoke(input(), descriptor, display);
+                    keyboardTiedAs = descriptor;
+                    Log.w(TAG, "virtual keyboard tied late, as " + descriptor);
+                } catch (Exception e) {
+                    Log.w(TAG, "keyboard tie: " + root(e));
+                }
+            }
+        }, MOUSE_LOOK_MS);
     }
 
     @Override
@@ -325,7 +475,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             synchronized (mouseLock) {
                 if (mouse != m) return;
                 try {
-                    String descriptor = mouseDescriptor();
+                    String descriptor = descriptorOf(VirtualMouse.NAME);
                     if (descriptor == null) {
                         if (looksLeft > 1) {
                             tieMouse(m, display, looksLeft - 1);
@@ -345,12 +495,12 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         }, MOUSE_LOOK_MS);
     }
 
-    /** Android's descriptor of the virtual mouse; null while Android does not have it yet. */
-    private String mouseDescriptor() throws ReflectiveOperationException {
+    /** Android's descriptor of the input device named {@code name}; null while Android does not have it. */
+    private String descriptorOf(String name) throws ReflectiveOperationException {
         Object im = input();
         for (int id : (int[]) inputMethod("getInputDeviceIds").invoke(im)) {
             InputDevice d = (InputDevice) inputMethod("getInputDevice", int.class).invoke(im, id);
-            if (d != null && VirtualMouse.NAME.equals(d.getName())) return d.getDescriptor();
+            if (d != null && name.equals(d.getName())) return d.getDescriptor();
         }
         return null;
     }

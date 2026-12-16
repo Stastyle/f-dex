@@ -11,6 +11,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.Executors;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
@@ -64,9 +66,7 @@ final class CastChannel implements Closeable {
     static CastChannel open(String host, int timeoutMs, Listener listener) throws IOException {
         SSLSocket s;
         try {
-            SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, new TrustManager[]{new AnyCertificate()}, new SecureRandom());
-            s = (SSLSocket) ctx.getSocketFactory().createSocket();
+            s = (SSLSocket) anyCertificate().createSocket();
         } catch (Exception e) {
             throw new IOException("tls: " + e, e);
         }
@@ -156,6 +156,13 @@ final class CastChannel implements Closeable {
             socket.close();
         } catch (IOException ignored) {
         }
+    }
+
+    /** TLS that takes any certificate: each Cast device's own is self-signed. */
+    static SSLSocketFactory anyCertificate() throws GeneralSecurityException {
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(null, new TrustManager[]{new AnyCertificate()}, new SecureRandom());
+        return ctx.getSocketFactory();
     }
 
     @SuppressWarnings("CustomX509TrustManager")

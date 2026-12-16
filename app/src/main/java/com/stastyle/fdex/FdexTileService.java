@@ -9,7 +9,18 @@ import android.service.quicksettings.TileService;
 public final class FdexTileService extends TileService implements DexController.Listener {
 
     @Override
+    public void onTileAdded() {
+        Tiles.setAdded(this, FdexTileService.class, true);
+    }
+
+    @Override
+    public void onTileRemoved() {
+        Tiles.setAdded(this, FdexTileService.class, false);
+    }
+
+    @Override
     public void onStartListening() {
+        Tiles.setAdded(this, FdexTileService.class, true);  // shown, so it is there
         DexController.get(this).addListener(this);
         refresh();
     }

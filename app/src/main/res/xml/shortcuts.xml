@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: DeX on the phone, DeX on the TV, and the touchpad. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_dex"
+        android:shortcutId="dex"
+        android:shortcutLongLabel="@string/shortcut_dex_long"
+        android:shortcutShortLabel="@string/shortcut_dex_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.stastyle.fdex.DexActivity"
+            android:targetPackage="com.stastyle.fdex" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_tv"
+        android:shortcutId="tv"
+        android:shortcutLongLabel="@string/shortcut_tv_long"
+        android:shortcutShortLabel="@string/shortcut_tv_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.stastyle.fdex.CastActivity"
+            android:targetPackage="com.stastyle.fdex" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_touchpad"
+        android:shortcutId="touchpad"
+        android:shortcutLongLabel="@string/shortcut_touchpad_long"
+        android:shortcutShortLabel="@string/shortcut_touchpad_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.stastyle.fdex.TouchpadActivity"
+            android:targetPackage="com.stastyle.fdex" />
+    </shortcut>
+</shortcuts>

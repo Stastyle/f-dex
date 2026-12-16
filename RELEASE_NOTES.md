@@ -2,6 +2,20 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.03.01
+
+- New look, light and dark: a main card that says where DeX runs now and offers the next step (**On this screen**, **On the TV**, **Touchpad**, **Stop casting**), with the last TV's name on its button.
+- A short "Set up once" checklist (Shizuku running, F-Dex allowed, DeX button added) that shows only until it is done.
+- Settings in one card: desktop size as four choices (Tiny, Small, Normal, Large), sound on the TV, separate DeX on the TV, and the quick-settings buttons, which show whether they are already added.
+- The cast picker is a sheet from the bottom: Chromecasts appear as they answer, the last one used is marked, and "Enter an address" stays one tap away.
+- The touchpad has a dotted surface that shows where the fingers are, Click and Right click buttons, and DeX's Back, Home and Recents keys. The TV's name is at the top; Stop casting and How it works are under the menu.
+- New "How it works" screen.
+- Long-press the app icon for DeX, DeX on TV and Touchpad shortcuts.
+- To show the TV's name instead of its address, F-Dex now also asks current Chromecasts over HTTPS (port 8443), not only over port 8008.
+- The touchpad's keyboard opens and stays open on the phone, and no longer shows up on the TV.
+- Hebrew from the touchpad's keyboard: switch the phone keyboard to Hebrew and type on the TV. F-Dex plugs in a virtual Hebrew keyboard for DeX while the phone keyboard is open.
+- The app is in English only.
+
 ## v1.02.03
 
 - Even lower delay on the TV: a 50 ms playout delay (was 150 ms). 60 frames per second looked smoother but lagged behind the mouse on a Chromecast, so it stays at 30.

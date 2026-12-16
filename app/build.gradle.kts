@@ -37,8 +37,8 @@ android {
         targetSdk = 35
         // Version rule: v1.xx.yy, xx = PR number, yy = commit number within the PR.
         // versionCode = xx * 100 + yy.
-        versionCode = 203
-        versionName = "1.02.03"
+        versionCode = 301
+        versionName = "1.03.01"
     }
 
     buildTypes {
@@ -70,4 +70,6 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for unit tests; android.jar only has stubs.
+    testImplementation("org.json:json:20240303")
 }
