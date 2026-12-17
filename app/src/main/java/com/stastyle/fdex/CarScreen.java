@@ -1,5 +1,6 @@
 package com.stastyle.fdex;
 
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
@@ -25,16 +26,16 @@ import androidx.core.graphics.drawable.IconCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 
 /**
  * DeX on the car's screen in Android Auto. F-Dex is a navigation app there, the only kind that
  * draws its own picture: DeX draws into the map's surface, and the taps and swipes Android Auto
- * hands the map go into DeX (see {@link CarGestures}). While DeX shows, the car gets no buttons
- * at all but the Pan one Android Auto wants before it hands over swipes; DeX takes the screen
- * but a column on the right where that goes ({@link CarFrame}), and nothing covers it. DeX stops
- * on the phone. What happens goes to car.log too (see {@link CarLog}).
+ * hands the map go into DeX (see {@link CarGestures}). DeX takes the screen but a black column on
+ * the right ({@link CarFrame}), where Android Auto's buttons go, so nothing covers it. While DeX
+ * shows they are the Pan one, which Android Auto wants before it hands over swipes, and a blank
+ * one, black and without an icon: Android Auto wants one there, and stops if there is none. DeX
+ * stops on the phone. What happens goes to car.log too (see {@link CarLog}).
  *
  * <p>DeX goes to the car when F-Dex opens there, and stays there, unseen, while another app is on
  * the car's screen. It leaves when Android Auto ends, it is stopped on the phone, or the TV or a
@@ -50,7 +51,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     /** How often a glide turns the wheel. */
     private static final long GLIDE_STEP_MS = 16;
     /**
-     * The column on the right of the car's screen left to Android Auto's Pan button: it is about
+     * The column on the right of the car's screen left to Android Auto's buttons: they are about
      * 62 dp across, 12 dp from the edge.
      */
     private static final float COLUMN_DP = 88;
@@ -129,10 +130,20 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     public Template onGetTemplate() {
         CarContext car = getCarContext();
         boolean here = ours && dex.state() == DexController.State.ON;
-        Action button = new Action.Builder()
-                .setTitle(car.getString(R.string.car_show))
-                .setOnClickListener(this::showHere)
-                .build();
+        // Android Auto wants a button here, and stops without one. While DeX shows, the button is
+        // black, on the black column, and has no icon; DeX stops on the phone.
+        Action button = ours
+                ? new Action.Builder()
+                        .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_blank))
+                                .build())
+                        .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
+                        .setFlags(Action.FLAG_PRIMARY)
+                        .setOnClickListener(() -> { })
+                        .build()
+                : new Action.Builder()
+                        .setTitle(car.getString(R.string.car_show))
+                        .setOnClickListener(this::showHere)
+                        .build();
         Action pan = new Action.Builder(Action.PAN)
                 .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_pan))
                         .setTint(CarColor.DEFAULT)
@@ -142,23 +153,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
                 .setActionStrip(new ActionStrip.Builder().addAction(button).build())
                 .setMapActionStrip(new ActionStrip.Builder().addAction(pan).build());
         if (!here) t.setNavigationInfo(message());
-        NavigationTemplate template = t.build();
-        if (ours) withoutButtons(template);
-        return template;
-    }
-
-    /**
-     * Takes the action strip off: the library wants one with a button, but Android Auto draws
-     * none when there is none, so while DeX shows no button covers it.
-     */
-    private void withoutButtons(NavigationTemplate template) {
-        try {
-            Field strip = NavigationTemplate.class.getDeclaredField("mActionStrip");
-            strip.setAccessible(true);
-            strip.set(template, null);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            log.i("the action strip stays: " + e);
-        }
+        return t.build();
     }
 
     /** Why DeX is not on the car's screen, or that it is on its way. */

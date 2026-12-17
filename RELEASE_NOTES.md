@@ -2,6 +2,10 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.05
+
+- DeX in the car opens again: v1.10.04 sent Android Auto no top button at all, and Android Auto crashed on it. The button it insists on is back, but blank: black, with no icon, in the black column at the right of DeX. Only the arrows button shows there.
+
 ## v1.10.04
 
 - DeX in the car: the F-Dex icon in the top right corner is gone too. While DeX shows, the car's screen has no buttons over it at all; only Android Auto's arrows button, which swipes need, stays in the narrow black column at the right.
