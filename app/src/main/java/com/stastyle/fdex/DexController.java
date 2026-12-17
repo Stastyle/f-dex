@@ -327,10 +327,17 @@ final class DexController {
         }
     }
 
-    /** DeX leaves the car (Android Auto ended), as {@link #leaveTv} leaves the TV. */
-    void leaveCar() {
+    /**
+     * DeX leaves the car (Android Auto ended), as {@link #leaveTv} leaves the TV; {@code done}
+     * runs once the display has let go of the car's surface.
+     */
+    void leaveCar(Runnable done) {
         Sink t = tv;
-        if (t != null && t.where() == Where.CAR) leaveTv(t.surface(), () -> {});
+        if (t != null && t.where() == Where.CAR) {
+            leaveTv(t.surface(), done);
+        } else {
+            done.run();
+        }
     }
 
     /** Releases the display (its windows move to the phone screen) and ends the session. */
