@@ -26,12 +26,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * DeX on one computer the user allowed: the desktop drawn into a video encoder at the size of the
  * computer's browser window, its frames sent to the page, and the page's mouse, wheel and keys
- * injected back into DeX. The phone's sound goes to the page too while it wants it, and the phone
- * itself is silent meanwhile. Outlives a dropped connection by {@link #GRACE_MS}, so a reload or
+ * injected back into DeX. The phone's sound goes to the page too (the setting "Sound on the
+ * computer", if the browser can play it), and the phone itself is silent meanwhile. Outlives a dropped connection by {@link #GRACE_MS}, so a reload or
  * a Wi-Fi hiccup picks up where it was.
  *
  * <p>Threads: the connection's own thread reads the page's messages and injects input; a video
@@ -51,6 +52,8 @@ final class PcSession {
     /** The computer's address. */
     final String address;
     private final Context app;
+    /** What happens with the computer, in pc.log on the phone's storage too. */
+    private final CarLog log;
     private final DexController dex;
     private final PcController owner;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -73,11 +76,18 @@ final class PcSession {
     /** Only the newest encoder's frames go out; a replaced one's last few do not. */
     private final AtomicInteger generation = new AtomicInteger();
     private final PcRate rate = new PcRate(PcView.MIN_BIT_RATE, SystemClock.uptimeMillis());
+    /** When the newest encoder's last frame came out. */
+    private long lastFrameNs;
+    /** Frames out and dropped, and the longest wait between two, since the drag began; for its line in the log. */
+    private final AtomicInteger framesOut = new AtomicInteger(), framesDropped = new AtomicInteger();
+    private final AtomicLong longestFrameGapNs = new AtomicLong();
     /** The desktop's size the page's pointer positions refer to. */
     private volatile PcView.Fit live;
     /** The phone's sound on its way to the page; null while it is not. */
     private AudioCapture sound;
-    /** The page plays the sound (its own switch); set by the connection's thread. */
+    /** The page's browser can play the sound; set on the main thread. */
+    private volatile boolean pagePlays;
+    /** The setting "Sound on the computer"; set on the main thread. */
     private volatile boolean soundWanted;
 
     // The main thread's.
@@ -95,12 +105,20 @@ final class PcSession {
     private long downTime;
     private float lastX, lastY;
     private final Set<Integer> keysDown = new HashSet<>();
+    private final PcDragStats drag = new PcDragStats();
 
     PcSession(Context app, PcController owner, String address) {
         this.app = app;
+        this.log = new CarLog(app, "pc");
         this.dex = DexController.get(app);
         this.owner = owner;
         this.address = address;
+        this.soundWanted = PcController.soundOn(app);
+    }
+
+    /** A line about this computer in Android's log and pc.log. */
+    private void note(String what) {
+        log.i("computer " + address + ": " + what);
     }
 
     static JSONObject message(String type) {
@@ -115,10 +133,10 @@ final class PcSession {
 
     /**
      * The page (new, or back after a drop) talks to this session from now on, with {@code token}
-     * to come back with; {@code size} has its window's size, {@code sound} its sound switch. Main
-     * thread.
+     * to come back with; {@code size} has its window's size, {@code plays} if its browser can
+     * play the phone's sound. Main thread.
      */
-    void attach(PcLink l, String token, JSONObject size, boolean sound) {
+    void attach(PcLink l, String token, JSONObject size, boolean plays) {
         if (ended) return;
         main.removeCallbacks(graceOver);
         PcLink old = link;
@@ -137,8 +155,8 @@ final class PcSession {
             throw new IllegalArgumentException(e);
         }
         l.send(welcome);
-        Log.i(TAG, "computer " + address + ": connected");
-        soundWanted = sound;
+        note("connected");
+        pagePlays = plays;
         resize(size);
         onVideo(this::updateSound);
     }
@@ -160,7 +178,7 @@ final class PcSession {
             close("bye");
             return;
         }
-        Log.i(TAG, "computer " + address + ": connection lost, waiting " + GRACE_MS / 1000 + " s");
+        note("connection lost, waiting " + GRACE_MS / 1000 + " s");
         // The phone plays its own sound again until the page is back.
         onVideo(this::updateSound);
         main.postDelayed(graceOver, GRACE_MS);
@@ -203,10 +221,6 @@ final class PcSession {
                     if (capture != null) capture.requestKeyFrame();
                 });
                 break;
-            case "sound":
-                soundWanted = m.optBoolean("on");
-                onVideo(this::updateSound);
-                break;
             default:
                 break;
         }
@@ -216,7 +230,7 @@ final class PcSession {
     void close(String reason) {
         if (ended) return;
         ended = true;
-        Log.i(TAG, "computer " + address + ": ends (" + reason + ")");
+        note("ends (" + reason + ")");
         main.removeCallbacks(graceOver);
         if (listening) dex.removeListener(dexListener);
         listening = false;
@@ -267,6 +281,12 @@ final class PcSession {
         int w = m.optInt("w"), h = m.optInt("h");
         double dpr = m.optDouble("dpr", 1);
         onVideo(() -> show(w, h, dpr));
+    }
+
+    /** The setting "Sound on the computer" changed. Main thread. */
+    void setSound(boolean on) {
+        soundWanted = on;
+        onVideo(this::updateSound);
     }
 
     /** The desktop size setting changed: DeX takes it at once, in the same window. Main thread. */
@@ -400,12 +420,16 @@ final class PcSession {
         }
         boolean queued = l.frame(prefix, frame, length, key);
         long now = SystemClock.uptimeMillis();
+        (queued ? framesOut : framesDropped).incrementAndGet();
+        long nowNs = System.nanoTime();
+        if (lastFrameNs != 0) longestFrameGapNs.accumulateAndGet(nowNs - lastFrameNs, Math::max);
+        lastFrameNs = nowNs;
         int newRate;
         synchronized (rate) {
             newRate = queued ? rate.tick(now) : rate.dropped(now);
         }
         if (newRate > 0 && c != null) {
-            Log.i(TAG, "computer " + address + ": " + newRate / 1000 + " kbps");
+            note(newRate / 1000 + " kbps");
             c.setBitRate(newRate);
         }
         return queued ? 0 : -1;
@@ -419,7 +443,7 @@ final class PcSession {
      */
     private void updateSound() {
         PcLink l = link;
-        boolean on = !ended && soundWanted && l != null && capture != null;
+        boolean on = !ended && soundWanted && pagePlays && l != null && capture != null;
         if (on == (sound != null)) return;
         if (!on) {
             stopSound();
@@ -473,6 +497,7 @@ final class PcSession {
 
     /** A pointer move, press or release at the page's spot (0..1 across the picture). */
     private void mouse(JSONObject m) {
+        double cameMs = nowMs();
         PcView.Fit f = live;
         if (f == null) return;
         float x = clamp((float) m.optDouble("x", 0), f.width());
@@ -496,6 +521,7 @@ final class PcSession {
                     if (first) {
                         downTime = now;
                         motion(MotionEvent.ACTION_DOWN, 0, meta, now);
+                        startDrag(cameMs);
                     }
                     motion(MotionEvent.ACTION_BUTTON_PRESS, b, meta, now);
                     break;
@@ -506,12 +532,16 @@ final class PcSession {
                     buttons &= ~b;
                     long now = SystemClock.uptimeMillis();
                     motion(MotionEvent.ACTION_BUTTON_RELEASE, b, meta, now);
-                    if (buttons == 0) motion(MotionEvent.ACTION_UP, 0, meta, now);
+                    if (buttons == 0) {
+                        motion(MotionEvent.ACTION_UP, 0, meta, now);
+                        endDrag(cameMs);
+                    }
                     break;
                 }
                 default:
                     motion(buttons != 0 ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_HOVER_MOVE, 0, meta,
                             SystemClock.uptimeMillis());
+                    if (buttons != 0) drag.move(m.optDouble("ts", Double.NaN), cameMs);
                     break;
             }
         }
@@ -609,10 +639,31 @@ final class PcSession {
                     motion(MotionEvent.ACTION_BUTTON_RELEASE, b, 0, now);
                 }
                 motion(MotionEvent.ACTION_UP, 0, 0, now);
+                endDrag(nowMs());
             }
             for (int k : keysDown) injectKey(KeyEvent.ACTION_UP, k, 0, 0);
             keysDown.clear();
         }
+    }
+
+    /** Under {@link #input}: the first button went down at {@code nowMs}. */
+    private void startDrag(double nowMs) {
+        drag.start(nowMs);
+        framesOut.set(0);
+        framesDropped.set(0);
+        longestFrameGapNs.set(0);
+    }
+
+    /** Under {@link #input}: the last button went up; a drag long enough to tell goes in the log. */
+    private void endDrag(double nowMs) {
+        PcDragStats.Drag d = drag.end(nowMs);
+        if (d == null) return;
+        note(d + "; video " + framesOut.get() + " frames, " + framesDropped.get() + " dropped, longest gap "
+                + longestFrameGapNs.get() / 1_000_000 + " ms");
+    }
+
+    private static double nowMs() {
+        return System.nanoTime() / 1e6;
     }
 
     /** Under {@link #input}: a mouse event at the last spot; {@code actionButton} for a press or release. */

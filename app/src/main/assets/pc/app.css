@@ -146,30 +146,6 @@ h1 {
   user-select: none;
 }
 
-.bar {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translate(-50%, 0);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 6px 6px 14px;
-  border-radius: 999px;
-  background: rgba(26, 29, 36, .92);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .4);
-  font-size: 13px;
-  transition: transform .2s ease, opacity .2s ease;
-  z-index: 2;
-}
-.bar.away {
-  transform: translate(-50%, -150%);
-  opacity: 0;
-  pointer-events: none;
-}
-.bar button { padding: 6px 12px; font-size: 13px; }
-.state { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-
 .notice {
   position: absolute;
   left: 50%;

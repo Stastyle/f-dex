@@ -31,7 +31,7 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back.
 5. To end DeX, tap **Stop DeX**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV, in the car and on a computer), the sound on the TV, and whether the TV gets its own DeX desktop; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
+The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV, in the car and on a computer), the sound on the TV, whether the TV gets its own DeX desktop, and whether the sound plays on the computer; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
 
@@ -67,9 +67,9 @@ The touchpad:
 2. Tap **On a computer** in the app. The card shows an address (such as `https://192.168.1.20:8443`) and a 6-digit PIN.
 3. Open the address in Chrome or Edge on the computer. The first time, the browser warns about the phone's certificate: choose **Advanced**, then **Proceed**.
 4. Type the PIN, then tap **Allow** on the phone.
-5. DeX fills the browser window. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **Full screen** at the top (move the mouse to the top edge to see the bar) also keeps keys such as Esc and Alt+Tab in DeX.
-6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. **Sound on** in the same bar switches it back to the phone; the browser remembers the choice. Browsers start sound only after a click or a key on the page, so the button says **Click for sound** until then.
-7. To end it, tap **Stop** on the phone (card or notification), or **Disconnect** in the browser.
+5. DeX fills the browser window, with nothing on top of it. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **F11** shows it full screen and also keeps keys such as Esc and Alt+Tab in DeX.
+6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. Turn off **Sound on the computer** in Settings to keep the sound on the phone. Browsers start sound only after a click or a key on the page.
+7. To end it, tap **Stop** on the phone (card or notification).
 
 Safety: it is off until you start it; the PIN is new every time and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
 

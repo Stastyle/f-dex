@@ -2,6 +2,14 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.02
+
+- DeX on a computer: the bar at the top of the browser page is gone, so nothing covers DeX any more (it sat over the windows' minimize, maximize and close buttons). DeX now fills the whole page.
+- To end DeX on a computer, tap **Stop** on the phone (card or notification). Closing the browser tab ends it too, after half a minute.
+- New in Settings: **Sound on the computer**. On (the default), the phone's sound plays in the computer's browser and the phone stays silent; off, the sound stays on the phone. It applies at once, also while the computer is connected.
+- **F11** in the browser shows DeX full screen, and keeps keys such as Esc and Alt+Tab in DeX; F11 again leaves full screen.
+- The phone now notes how each drag (moving a window or selecting with the mouse button held down) reached it from the computer: moves the Wi-Fi held back or handed over in a bunch, and video frames dropped meanwhile. The notes are in `pc.log` in the app's files on the phone (Android/data/com.stastyle.fdex/files), to find why a drag sometimes stutters.
+
 ## v1.10.01
 
 - New: **sound on the computer**. With DeX on a computer, the phone's sound (music, videos, games) now plays in the computer's browser, and the phone stays silent. **Sound on** in the page's top bar leaves the sound on the phone instead; the browser remembers the choice. Browsers start sound only after a click or a key on the page, so the button says **Click for sound** until then.

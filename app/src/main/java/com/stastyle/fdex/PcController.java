@@ -52,6 +52,8 @@ final class PcController {
     static final long IDLE_WAITING_MS = 10 * 60_000;
     /** A computer that has not touched DeX this long, with the phone locked as long: stop. */
     static final long IDLE_ON_MS = 30 * 60_000;
+    /** The setting "Sound on the computer" (CastController's preferences): off leaves the sound on the phone. */
+    static final String PREF_SOUND = "pc_sound";
     /** How often the addresses are looked at while waiting: Wi-Fi, a hotspot or a cable comes and goes. */
     private static final long ADDRESS_CHECK_MS = 3000;
     private static final String TAG = FdexDisplayService.TAG;
@@ -70,8 +72,8 @@ final class PcController {
         final JSONObject hello;
         /** The latest window size, from the hello or a size message since. */
         volatile JSONObject size;
-        /** The page's sound switch, from the hello or a sound message since. */
-        volatile boolean sound;
+        /** The browser can play the phone's sound (from the hello). */
+        final boolean sound;
         /** Set once admitted. */
         volatile PcSession session;
 
@@ -184,6 +186,17 @@ final class PcController {
     void densityChanged() {
         PcSession s = session;
         if (s != null) s.densityChanged();
+    }
+
+    /** True if the phone's sound is to play on the computer. */
+    static boolean soundOn(Context c) {
+        return CastController.prefs(c).getBoolean(PREF_SOUND, true);
+    }
+
+    /** The setting "Sound on the computer" changed: the computer showing DeX takes it at once. */
+    void soundChanged() {
+        PcSession s = session;
+        if (s != null) s.setSound(soundOn(app));
     }
 
     /** True while the computer showing DeX is connected (not in a drop's grace time). */
@@ -340,8 +353,6 @@ final class PcController {
                     s.message(link, m);
                 } else if ("size".equals(t)) {
                     visitor.size = m;
-                } else if ("sound".equals(t)) {
-                    visitor.sound = m.optBoolean("on");
                 }
             }
         } catch (IOException | JSONException e) {

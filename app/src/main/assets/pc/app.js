@@ -10,7 +10,6 @@
   const door = $("door");
   const stage = $("stage");
   const canvas = $("screen");
-  const bar = $("bar");
   const pin = $("pin");
 
   /** The phone's pass for this tab: back in after a reload or a drop without the PIN. */
@@ -31,8 +30,6 @@
   const MAX_QUEUE = 6;
   /** MouseEvent.buttons bit of each MouseEvent.button. */
   const BUTTON_BITS = [1, 4, 2, 8, 16];
-  /** The sound switch, kept across visits: "off" leaves the sound on the phone. */
-  const SOUND = "fdex.sound";
   const SOUND_RATE = 48000;
   /** Sound plays this far behind its arrival, to ride out the network; more after drops. */
   const SOUND_LEAD_S = 0.06;
@@ -60,10 +57,6 @@
 
   let pingTimer = 0;
   let lastPong = 0;
-  let rtt = -1;
-  let shown = 0;
-  let fps = 0;
-  let statsTimer = 0;
 
   const keysDown = new Set();
   const held = new Set();
@@ -73,10 +66,9 @@
   let wheel = null;
   let wheelTimer = 0;
   let sizeTimer = 0;
-  let barTimer = 0;
 
+  /** This browser can play the phone's sound; the phone's setting says whether it sends it. */
   const canHear = typeof AudioDecoder !== "undefined" && typeof AudioContext !== "undefined";
-  let soundWanted = canHear && localStorage.getItem(SOUND) !== "off";
   /** The phone said its sound comes (null: not said yet). */
   let soundComes = null;
   let audio = null;
@@ -192,7 +184,7 @@
   }
 
   function hello(typedPin) {
-    const m = Object.assign({ t: "hello", sound: soundWanted }, windowSize());
+    const m = Object.assign({ t: "hello", sound: canHear }, windowSize());
     const token = sessionStorage.getItem(TOKEN);
     if (token) m.token = token;
     if (typedPin) m.pin = typedPin;
@@ -260,12 +252,11 @@
         break;
       case "sound":
         soundComes = !!m.on;
-        if (!soundComes) resetSound();
-        soundButton();
+        if (soundComes) wakeSound();
+        else resetSound();
         break;
       case "pong":
         lastPong = performance.now();
-        rtt = Math.max(0, Math.round(lastPong - m.n));
         break;
       default:
         break;
@@ -353,18 +344,14 @@
     stage.hidden = false;
     layout();
     canvas.focus();
-    showBar(4000);
     wakeSound();
     if (!history.state || !history.state.fdex) history.pushState({ fdex: 1 }, "");
-    statsTimer = setInterval(stats, 1000);
-    stats();
   }
 
   function leaveStage() {
     inside = false;
     stage.hidden = true;
     hideNotice();
-    clearInterval(statsTimer);
     closeDecoder();
     resetSound();
     soundComes = null;
@@ -376,25 +363,10 @@
   function showNotice(text) {
     $("notice-text").textContent = text;
     $("notice").hidden = false;
-    $("state-dot").className = "dot busy";
   }
 
   function hideNotice() {
     $("notice").hidden = true;
-  }
-
-  function stats() {
-    fps = shown;
-    shown = 0;
-    const dot = $("state-dot");
-    if (!$("notice").hidden) return;
-    if (!ctx) {
-      dot.className = "dot busy";
-      $("state").textContent = "Starting DeX…";
-      return;
-    }
-    dot.className = "dot on";
-    $("state").textContent = (rtt >= 0 ? rtt + " ms · " : "") + fps + " fps";
   }
 
   /** Fits the picture in the window, with bars on the sides or above and below if the shapes differ. */
@@ -426,76 +398,26 @@
   });
 
   window.addEventListener("popstate", () => {
-    // The mouse's back button belongs to DeX; Disconnect leaves.
+    // The mouse's back button belongs to DeX; Stop on the phone ends it.
     if (inside) history.pushState({ fdex: 1 }, "");
   });
 
-  $("full").addEventListener("click", () => {
+  /** F11: full screen from the page, so that Esc and the Windows key go to DeX too. */
+  function toggleFullScreen() {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
       return;
     }
     document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => {
-      // Esc, the Windows key and Alt+Tab go to DeX; holding Esc leaves full screen.
+      // Holding Esc leaves full screen.
       if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {});
     }).catch(() => {});
-    canvas.focus();
-  });
+  }
 
   document.addEventListener("fullscreenchange", () => {
-    $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
     if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     canvas.focus();
   });
-
-  /** Disconnect: the phone ends DeX at once, also while this page is reconnecting. */
-  $("leave").addEventListener("click", () => {
-    const reconnecting = retryUntil > 0;
-    clearTimeout(retryTimer);
-    retryUntil = 0;
-    ended = true;
-    let s = ws;
-    ws = null;
-    stopPing();
-    if (!s && reconnecting && sessionStorage.getItem(TOKEN)) s = new WebSocket("wss://" + location.host + "/ws");
-    if (s) goodbye(s);
-    doorEnd("Disconnected.");
-  });
-
-  /** Says "bye" on {@code s} (after "hello", if it is still opening), then closes it. */
-  function goodbye(s) {
-    s.onmessage = s.onclose = null;
-    const bye = () => {
-      s.send(JSON.stringify({ t: "bye" }));
-      // Let "bye" go out before the socket closes.
-      setTimeout(() => s.close(), 100);
-    };
-    if (s.readyState === WebSocket.OPEN) {
-      s.onopen = null;
-      bye();
-    } else if (s.readyState === WebSocket.CONNECTING) {
-      s.onopen = () => {
-        s.send(JSON.stringify(hello(null)));
-        bye();
-      };
-    }
-  }
-
-  function showBar(ms) {
-    bar.classList.remove("away");
-    clearTimeout(barTimer);
-    if (ms) barTimer = setTimeout(hideBar, ms);
-  }
-
-  function hideBar() {
-    if (bar.matches(":hover")) return;
-    bar.classList.add("away");
-  }
-
-  stage.addEventListener("mousemove", (e) => {
-    if (e.clientY < 6) showBar(2500);
-  });
-  bar.addEventListener("mouseleave", () => showBar(1500));
 
   // ---- Video ----
 
@@ -564,7 +486,6 @@
         if (!ctx) ctx = canvas.getContext("2d", { alpha: false });
         ctx.drawImage(f, 0, 0);
         f.close();
-        shown++;
       },
       error: (err) => {
         console.warn("decoder: " + err);
@@ -616,44 +537,9 @@
 
   // ---- Sound ----
 
-  /** The sound switch: on, the phone's sound plays here and the phone is silent. */
-  $("sound").addEventListener("click", () => {
-    soundWanted = !soundWanted;
-    localStorage.setItem(SOUND, soundWanted ? "on" : "off");
-    if (soundWanted) {
-      wakeSound();
-    } else {
-      resetSound();
-      if (audio) audio.suspend().catch(() => {});
-    }
-    soundComes = null;
-    soundButton();
-    send({ t: "sound", on: soundWanted });
-    canvas.focus();
-  });
-
-  function soundButton() {
-    const b = $("sound");
-    b.hidden = !canHear;
-    b.setAttribute("aria-pressed", soundWanted ? "true" : "false");
-    if (!soundWanted) {
-      b.textContent = "Sound off";
-      b.title = "The phone plays its own sound. Click to hear it here.";
-    } else if (soundComes === false) {
-      b.textContent = "No sound";
-      b.title = "The phone could not send its sound. Click twice to try again.";
-    } else if (audio && audio.state !== "running") {
-      b.textContent = "Click for sound";
-      b.title = "The browser plays sound only after a click on the page.";
-    } else {
-      b.textContent = "Sound on";
-      b.title = "The phone's sound plays here, and the phone is silent. Click to leave it on the phone.";
-    }
-  }
-
   /** Browsers start sound only after a click or a key on the page: called from those. */
   function wakeSound() {
-    if (!soundWanted || !inside) return;
+    if (!canHear || !inside || soundComes === false) return;
     if (!audio) {
       try {
         audio = new AudioContext({ sampleRate: SOUND_RATE, latencyHint: "interactive" });
@@ -661,14 +547,12 @@
         console.warn("sound: " + err);
         return;
       }
-      audio.onstatechange = soundButton;
-      soundButton();
     }
     if (audio.state === "suspended") audio.resume().catch(() => {});
   }
 
   function soundPacket(buf) {
-    if (!soundWanted || !audio || audio.state !== "running") return;
+    if (!audio || audio.state !== "running") return;
     if (!audioDecoder || audioDecoder.state === "closed") {
       try {
         audioDecoder = new AudioDecoder({
@@ -698,7 +582,7 @@
   /** One decoded packet, right after the one before, a little behind now. */
   function play(data) {
     const ctx = audio;
-    if (!ctx || !soundWanted || !inside) {
+    if (!ctx || !inside) {
       data.close();
       return;
     }
@@ -750,7 +634,8 @@
 
   function pointer(t, e, button) {
     const p = spot(e);
-    const m = { t, x: round(p.x), y: round(p.y), m: mods(e) };
+    // ts: when it left, so the phone can tell a drag's moves the Wi-Fi held back.
+    const m = { t, x: round(p.x), y: round(p.y), m: mods(e), ts: Math.round(performance.now() * 10) / 10 };
     if (button !== undefined) m.b = button;
     send(m);
   }
@@ -850,7 +735,11 @@
   window.addEventListener("keydown", (e) => {
     if (!inside || e.isComposing || e.keyCode === 229) return;
     wakeSound();
-    if (e.code === "F11") return;  // the browser's full screen
+    if (e.code === "F11") {
+      e.preventDefault();
+      if (!e.repeat) toggleFullScreen();
+      return;
+    }
     const altGr = e.getModifierState && e.getModifierState("AltGraph");
     const printable = Array.from(e.key).length === 1;
     if (printable && ((!e.ctrlKey && !e.altKey && !e.metaKey) || altGr)) {
@@ -886,7 +775,6 @@
 
   // ---- Start ----
 
-  soundButton();
   if (!window.isSecureContext || typeof VideoDecoder === "undefined") {
     $("no-codecs").hidden = false;
     $("pin-go").disabled = true;
