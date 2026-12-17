@@ -2,6 +2,10 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.04
+
+- DeX in the car: the F-Dex icon in the top right corner is gone too. While DeX shows, the car's screen has no buttons over it at all; only Android Auto's arrows button, which swipes need, stays in the narrow black column at the right.
+
 ## v1.10.03
 
 - DeX in the car: the power button in the top right corner is gone, so nothing covers DeX any more. Android Auto insists on at least one button there, and on the pan button for swipes; they now stay in a narrow black column at the right of the car's screen, and DeX takes the rest. The button there is F-Dex's icon: a tap on it says where Stop is.
