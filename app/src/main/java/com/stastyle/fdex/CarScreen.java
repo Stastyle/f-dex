@@ -209,9 +209,9 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         invalidate();
     }
 
-    /** DeX's density on the car's screen, at the desktop size setting as it is now. */
+    /** DeX's density on the car's screen, at the desktop size and resolution settings as they are now. */
     private int dpi() {
-        return Density.carDpi(width, height, Density.level(getCarContext()));
+        return Density.carDpi(getCarContext(), width, height);
     }
 
     @Override

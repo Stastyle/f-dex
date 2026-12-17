@@ -398,6 +398,126 @@
 
             <View style="@style/FDex.Divider" />
 
+            <!-- Resolution on a computer: a menu. -->
+            <LinearLayout
+                android:id="@+id/resolution_pc_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_computer" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/resolution_pc_title" />
+
+                    <TextView
+                        android:id="@+id/resolution_pc"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dropdown"
+                    android:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
+            <!-- Resolution on the TV: a menu. -->
+            <LinearLayout
+                android:id="@+id/resolution_tv_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_tv" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/resolution_tv_title" />
+
+                    <TextView
+                        android:id="@+id/resolution_tv"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dropdown"
+                    android:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
+            <!-- Resolution in the car: a menu. -->
+            <LinearLayout
+                android:id="@+id/resolution_car_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_car" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/resolution_car_title" />
+
+                    <TextView
+                        android:id="@+id/resolution_car"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dropdown"
+                    android:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
             <!-- Sound on the TV. -->
             <LinearLayout
                 android:id="@+id/sound_row"

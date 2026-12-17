@@ -20,8 +20,11 @@ import android.text.Spanned;
 import android.text.format.DateUtils;
 import android.text.format.Formatter;
 import android.text.style.ImageSpan;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.RadioGroup;
 import android.widget.Switch;
@@ -50,6 +53,9 @@ public final class MainActivity extends Activity
     private static final int[] SEGMENT_HINTS = {
             R.string.density_hint_tiny, R.string.density_hint_small, R.string.density_hint_normal,
             R.string.density_hint_large};
+    /** The resolution names, as in {@link Resolution#LINES}; Automatic's depends on the screen. */
+    private static final int[] RESOLUTION_NAMES = {0, R.string.resolution_720, R.string.resolution_900,
+            R.string.resolution_1080, R.string.resolution_1440, R.string.resolution_2160};
 
     private DexController dex;
     private CastController cast;
@@ -199,6 +205,9 @@ public final class MainActivity extends Activity
             }
             dex.densityChanged();
         });
+        setUpResolution(R.id.resolution_pc_row, R.id.resolution_pc, DexController.Where.PC);
+        setUpResolution(R.id.resolution_tv_row, R.id.resolution_tv, DexController.Where.TV);
+        setUpResolution(R.id.resolution_car_row, R.id.resolution_car, DexController.Where.CAR);
 
         chipDex.setOnClickListener(v -> requestTile(FdexTileService.class,
                 R.string.tile_label, R.drawable.ic_tile, R.string.toast_tile_exists));
@@ -677,6 +686,45 @@ public final class MainActivity extends Activity
         chip.setContentDescription(getString(added ? R.string.chip_added_description : R.string.chip_add_description, name));
         chip.setBackgroundResource(added ? R.drawable.chip_on : R.drawable.chip_add);
         chip.setTextColor(getColor(added ? R.color.chip_on_text : R.color.primary));
+    }
+
+    /** A resolution row: it shows the choice for {@code where}, and a tap offers them all. */
+    private void setUpResolution(int rowId, int valueId, DexController.Where where) {
+        TextView value = findViewById(valueId);
+        value.setText(resolutionName(where, Resolution.lines(this, where)));
+        findViewById(rowId).setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, value);
+            Menu items = menu.getMenu();
+            for (int lines : Resolution.LINES) {
+                // On the TV, Automatic is 1080p already.
+                if (where == DexController.Where.TV && lines == VideoCapture.HEIGHT) continue;
+                items.add(Menu.NONE, lines, Menu.NONE, resolutionName(where, lines));
+            }
+            items.setGroupCheckable(Menu.NONE, true, true);
+            MenuItem current = items.findItem(Resolution.lines(this, where));
+            if (current != null) current.setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                Resolution.setLines(this, where, item.getItemId());
+                value.setText(resolutionName(where, item.getItemId()));
+                dex.densityChanged();
+                return true;
+            });
+            menu.show();
+        });
+    }
+
+    private String resolutionName(DexController.Where where, int lines) {
+        for (int i = 1; i < Resolution.LINES.length; i++) {
+            if (Resolution.LINES[i] == lines) return getString(RESOLUTION_NAMES[i]);
+        }
+        switch (where) {
+            case PC:
+                return getString(R.string.resolution_auto_pc);
+            case TV:
+                return getString(R.string.resolution_auto_tv);
+            default:
+                return getString(R.string.resolution_auto_car);
+        }
     }
 
     private void requestTile(Class<?> tile, int label, int icon, int exists) {
