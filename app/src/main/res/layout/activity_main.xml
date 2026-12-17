@@ -476,6 +476,45 @@
 
             <View style="@style/FDex.Divider" />
 
+            <!-- Sound on a computer. -->
+            <LinearLayout
+                android:id="@+id/pc_sound_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_computer" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_sound_title" />
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_sound_text"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/pc_sound"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:contentDescription="@string/pc_sound_title" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
             <!-- Quick-settings buttons. -->
             <LinearLayout
                 style="@style/FDex.Row"

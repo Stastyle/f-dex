@@ -179,6 +179,14 @@ public final class MainActivity extends Activity
             if (separate.isEnabled()) separate.toggle();
         });
 
+        Switch pcSound = findViewById(R.id.pc_sound);
+        pcSound.setChecked(PcController.soundOn(this));
+        pcSound.setOnCheckedChangeListener((b, on) -> {
+            castPrefs.edit().putBoolean(PcController.PREF_SOUND, on).apply();
+            PcController.get(this).soundChanged();
+        });
+        findViewById(R.id.pc_sound_row).setOnClickListener(v -> pcSound.toggle());
+
         RadioGroup density = findViewById(R.id.density);
         int segment = Hero.segment(Density.level(this));
         density.check(SEGMENT_IDS[segment]);
