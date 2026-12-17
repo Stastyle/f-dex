@@ -31,11 +31,11 @@ import java.util.Arrays;
 /**
  * DeX on the car's screen in Android Auto. F-Dex is a navigation app there, the only kind that
  * draws its own picture: DeX draws into the map's surface, and the taps and swipes Android Auto
- * hands the map go into DeX (see {@link CarGestures}). DeX takes the screen but a black column on
- * the right ({@link CarFrame}), where Android Auto's buttons go, so nothing covers it. While DeX
- * shows they are the Pan one, which Android Auto wants before it hands over swipes, and a blank
- * one, black and without an icon: Android Auto wants one there, and stops if there is none. DeX
- * stops on the phone. What happens goes to car.log too (see {@link CarLog}).
+ * hands the map go into DeX (see {@link CarGestures}). DeX takes the whole screen. Android Auto
+ * still puts two buttons over it, at the right: one at the top, as it stops without one, and the
+ * Pan one at the bottom, which it wants before it hands over swipes. While DeX shows both are
+ * clear, with no icon, so nothing shows over DeX. DeX stops on the phone. What happens goes to
+ * car.log too (see {@link CarLog}).
  *
  * <p>DeX goes to the car when F-Dex opens there, and stays there, unseen, while another app is on
  * the car's screen. It leaves when Android Auto ends, it is stopped on the phone, or the TV or a
@@ -50,25 +50,16 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     private static final long SWIPE_GAP_MS = 300;
     /** How often a glide turns the wheel. */
     private static final long GLIDE_STEP_MS = 16;
-    /**
-     * The column on the right of the car's screen left to Android Auto's buttons: they are about
-     * 62 dp across, 12 dp from the edge.
-     */
-    private static final float COLUMN_DP = 88;
 
     private final DexController dex;
     private final CarLog log;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CarGestures gestures = new CarGestures();
 
-    /** The car's surface and its width; null while there is none. */
+    /** The car's surface and its size; null while there is none. */
     private Surface surface;
-    private int screenWidth;
-    /** DeX's size on the car's screen: as high, less the column. */
     private int width;
     private int height;
-    /** Where DeX draws to show beside the column; null if OpenGL failed, and DeX takes the whole surface. */
-    private CarFrame frame;
     /** DeX was sent to the car from here and has not left. */
     private boolean ours;
     /** DeX left the car: it waits for "Show DeX here". */
@@ -109,15 +100,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         log.i("session ends");
         main.removeCallbacksAndMessages(null);
         dex.removeListener(this);
-        CarFrame f = frame;
-        frame = null;
-        if (f != null) f.show(null, 0, 0);
-        // The frame goes once the display has let go of it.
-        if (ours) {
-            dex.leaveCar(f != null ? f::release : () -> {});
-        } else if (f != null) {
-            f.release();
-        }
+        if (ours) dex.leaveCar();
         ours = false;
         if (surface != null) surface.release();
         surface = null;
@@ -130,30 +113,30 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
     public Template onGetTemplate() {
         CarContext car = getCarContext();
         boolean here = ours && dex.state() == DexController.State.ON;
-        // Android Auto wants a button here, and stops without one. While DeX shows, the button is
-        // black, on the black column, and has no icon; DeX stops on the phone.
+        // Android Auto wants a button here, and stops without one. While DeX shows, it is clear and
+        // does nothing; DeX stops on the phone.
         Action button = ours
-                ? new Action.Builder()
-                        .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_blank))
-                                .build())
-                        .setBackgroundColor(CarColor.createCustom(Color.BLACK, Color.BLACK))
-                        .setFlags(Action.FLAG_PRIMARY)
-                        .setOnClickListener(() -> { })
-                        .build()
+                ? clear(new Action.Builder()).setOnClickListener(() -> { }).build()
                 : new Action.Builder()
                         .setTitle(car.getString(R.string.car_show))
                         .setOnClickListener(this::showHere)
                         .build();
-        Action pan = new Action.Builder(Action.PAN)
-                .setIcon(new CarIcon.Builder(IconCompat.createWithResource(car, R.drawable.ic_pan))
-                        .setTint(CarColor.DEFAULT)
-                        .build())
-                .build();
         NavigationTemplate.Builder t = new NavigationTemplate.Builder()
                 .setActionStrip(new ActionStrip.Builder().addAction(button).build())
-                .setMapActionStrip(new ActionStrip.Builder().addAction(pan).build());
+                .setMapActionStrip(new ActionStrip.Builder()
+                        .addAction(clear(new Action.Builder(Action.PAN)).build())
+                        .build())
+                .setPanModeListener(on -> log.i(on ? "pan mode" : "pan mode ends"));
         if (!here) t.setNavigationInfo(message());
         return t.build();
+    }
+
+    /** A button that shows nothing: no color, and an empty icon. */
+    private Action.Builder clear(Action.Builder b) {
+        return b.setIcon(new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_blank))
+                        .build())
+                .setBackgroundColor(CarColor.createCustom(Color.TRANSPARENT, Color.TRANSPARENT))
+                .setFlags(Action.FLAG_PRIMARY);
     }
 
     /** Why DeX is not on the car's screen, or that it is on its way. */
@@ -207,33 +190,13 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         if (s == null) return;
         Surface old = surface;
         surface = s;
-        screenWidth = c.getWidth();
+        width = c.getWidth();
         height = c.getHeight();
-        log.i("screen " + screenWidth + "x" + height + " at " + c.getDpi() + " dpi, car API "
+        log.i("screen " + width + "x" + height + " at " + c.getDpi() + " dpi, car API "
                 + getCarContext().getCarAppApiLevel());
-        width = Math.max(1, screenWidth - Math.round(COLUMN_DP * c.getDpi() / 160f));
-        if (frame == null) {
-            try {
-                frame = new CarFrame(width, height);
-            } catch (IllegalStateException e) {
-                log.i("DeX takes the whole screen: " + e.getMessage());
-            }
-        } else {
-            frame.resize(width, height);
-        }
-        if (frame != null) {
-            frame.show(s, screenWidth, height);
-        } else {
-            width = screenWidth;
-        }
         if (!paused) show();
-        // The display (or the frame) holds its own reference to the old one, if it still draws there.
+        // The display holds its own reference to the old one, if it still draws there.
         if (old != null && old != s) old.release();
-    }
-
-    /** Where DeX draws: the frame, or else the car's surface itself. */
-    private Surface target() {
-        return frame != null ? frame.input() : surface;
     }
 
     /** DeX onto the car's screen, at its size. */
@@ -241,7 +204,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         if (surface == null || width <= 0 || height <= 0) return;
         int dpi = dpi();
         ours = true;
-        dex.showInCar(target(), width, height, dpi).whenComplete((id, e) -> main.post(this::invalidate));
+        dex.showInCar(surface, width, height, dpi).whenComplete((id, e) -> main.post(this::invalidate));
         log.i("DeX at " + width + "x" + height + " " + dpi + " dpi");
         invalidate();
     }
@@ -257,8 +220,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
         surface = null;
         if (s == null) return;
         log.i("screen gone");
-        if (frame != null) frame.show(null, 0, 0);
-        if (ours) dex.parkInCar(frame != null ? frame.input() : s);
+        if (ours) dex.parkInCar(s);
         s.release();
     }
 
@@ -281,8 +243,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
 
     @Override
     public void onClick(float x, float y) {
-        // Not in the column beside DeX.
-        if (!live() || x >= width) return;
+        if (!live()) return;
         stopGlide();
         endSwipe();
         taps(x, y, 1);
@@ -374,7 +335,7 @@ final class CarScreen extends Screen implements SurfaceCallback, DexController.L
 
     @Override
     public void onScale(float focusX, float focusY, float scaleFactor) {
-        if (!live() || focusX >= width) return;
+        if (!live()) return;
         stopGlide();
         endSwipe();
         log.i("scale " + Math.round(focusX) + "," + Math.round(focusY) + " x" + scaleFactor);
