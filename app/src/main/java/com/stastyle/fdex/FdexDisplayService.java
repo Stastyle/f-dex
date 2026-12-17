@@ -19,12 +19,16 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -77,6 +81,11 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private static final int MOUSE_LOOKS = 30;
     /** How long the virtual keyboard's keys take through the kernel and Android's input reader, at most. */
     private static final long KEYBOARD_PASS_MS = 40;
+    /** How long to wait, and how many times, for DeX's launcher to say whether it has a desktop again. */
+    private static final long DESKTOP_LOOK_MS = 700;
+    private static final int DESKTOP_LOOKS = 3;
+    /** How many times in a row a dropped desktop is brought back, at most. */
+    private static final int DESKTOP_FIXES = 2;
 
     private final Context context;
     private final Handler handler;
@@ -84,6 +93,10 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private volatile int displayId = -1;
     private volatile String lastError = "";
     private int width, height, dpi;
+    /** The density last asked for; dpi may be one more or less, see checkDesktop. */
+    private int asked;
+    /** Counts the desktop checks, so that only the latest one acts. */
+    private int desktopChecks;
     private Object inputManager;
     private Method injectMethod;
     private Method setDisplayIdMethod;
@@ -138,6 +151,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             width = w;
             height = h;
             dpi = density;
+            asked = density;
             displayId = vd.getDisplay().getDisplayId();
             displayUniqueId = uniqueId(vd.getDisplay());
             Log.i(TAG, "display created id=" + displayId + " " + w + "x" + h + "@" + density + " flags=" + FLAGS);
@@ -169,7 +183,16 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     }
 
     private void resizeTo(int w, int h, int density) {
-        if (w == width && h == height && density == dpi) return;
+        if (w == width && h == height && density == asked) return;
+        boolean newDensity = density != dpi;
+        long at = System.currentTimeMillis();
+        applySize(w, h, density);
+        asked = density;
+        Log.i(TAG, "display resized " + w + "x" + h + "@" + density);
+        if (newDensity) checkDesktop(at, DESKTOP_FIXES);
+    }
+
+    private void applySize(int w, int h, int density) {
         if (w == width && h == height) {
             // Only the density: DeX makes its desktop and taskbar again for it, but they stay
             // black until the size changes too; so it does, for a moment.
@@ -179,7 +202,49 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         width = w;
         height = h;
         dpi = density;
-        Log.i(TAG, "display resized " + w + "x" + h + "@" + density);
+    }
+
+    /**
+     * A new density restarts DeX's launcher, and every other restart it drops its desktop and
+     * shows only the wallpaper (see {@link DexDesktop}). When its log says so, the density changes
+     * once more, by one dpi, and that restart makes the desktop again.
+     */
+    private void checkDesktop(long since, int fixes) {
+        if (fixes <= 0) return;
+        int check = ++desktopChecks;
+        new Thread(() -> {
+            Boolean dropped = null;
+            for (int look = 0; look < DESKTOP_LOOKS && dropped == null; look++) {
+                SystemClock.sleep(DESKTOP_LOOK_MS);
+                dropped = DexDesktop.dropped(launcherLog(since));
+            }
+            if (dropped != Boolean.TRUE) return;
+            handler.post(() -> {
+                if (check != desktopChecks || display == null) return;
+                int density = dpi == asked ? asked + 1 : asked;
+                long at = System.currentTimeMillis();
+                applySize(width, height, density);
+                Log.i(TAG, "DeX dropped its desktop; " + density + " dpi brings it back");
+                checkDesktop(at, fixes - 1);
+            });
+        }, "fdex-desktop").start();
+    }
+
+    /** DeX's launcher's log lines about its desktop since then (wall clock ms). */
+    private static List<String> launcherLog(long since) {
+        List<String> lines = new ArrayList<>();
+        String from = String.format(Locale.ROOT, "%d.%03d", since / 1000, since % 1000);
+        try {
+            java.lang.Process p = new ProcessBuilder("logcat", "-d", "-T", from, "-s", DexDesktop.LOG_TAG)
+                    .redirectErrorStream(true).start();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                for (String line; (line = in.readLine()) != null; ) lines.add(line);
+            }
+            p.waitFor();
+        } catch (IOException | InterruptedException e) {
+            Log.w(TAG, "launcher log: " + e);
+        }
+        return lines;
     }
 
     @Override
@@ -195,6 +260,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         touchOff();
         keyboardOff();
         mouseOff();
+        desktopChecks++;
         if (display == null) return;
         Log.i(TAG, "display released id=" + displayId);
         display.release();
