@@ -3,8 +3,9 @@ package com.stastyle.fdex;
 /**
  * The size, density and bit rate of DeX in a computer's browser window. The desktop takes the
  * window's shape and its sharpness (device pixels, up to 2560 x 1600), and a density that makes
- * one DeX dp about one pixel of the computer's own interface at the Normal size setting. Pure,
- * so it is unit-tested.
+ * one DeX dp about one pixel of the computer's own interface at the Normal size setting; a
+ * resolution (see {@link Resolution}) lays it out as on a window that many CSS pixels high
+ * instead. Pure, so it is unit-tested.
  */
 final class PcView {
 
@@ -14,7 +15,7 @@ final class PcView {
     /** The smallest desktop, in pixels and in dp: DeX lays out a phone's screen below that. */
     static final int MIN_WIDTH = 640;
     static final int MIN_HEIGHT = 360;
-    static final int MIN_DPI = 120;
+    static final int MIN_DPI = Resolution.MIN_DPI;
     static final int MAX_DPI = 640;
     static final int MIN_BIT_RATE = 2_000_000;
     static final int MAX_BIT_RATE = 25_000_000;
@@ -32,9 +33,10 @@ final class PcView {
 
     /**
      * The desktop for a window of {@code cssWidth} x {@code cssHeight} CSS pixels at
-     * {@code dpr} device pixels per CSS pixel, at size {@code level}.
+     * {@code dpr} device pixels per CSS pixel, at size {@code level}, laid out for {@code lines}
+     * (0 for the window's own).
      */
-    static Fit fit(int cssWidth, int cssHeight, double dpr, int level, int fps) {
+    static Fit fit(int cssWidth, int cssHeight, double dpr, int level, int lines, int fps) {
         if (cssWidth <= 0 || cssHeight <= 0) {
             cssWidth = 1920;
             cssHeight = 1080;
@@ -49,6 +51,8 @@ final class PcView {
         float factor = FACTORS[level < 0 || level >= FACTORS.length ? Density.DEFAULT_LEVEL : level];
         // dp = pixels * 160 / dpi; Normal: one dp per CSS pixel of the window.
         double dpi = 160.0 * width * factor / cssWidth;
+        // A resolution: as on a window that many CSS pixels high (Normal: that many dp).
+        if (lines > 0) dpi = dpi * Math.min(cssWidth, cssHeight) / lines;
         // ... but never a desktop smaller than a tablet's, in dp.
         dpi = Math.min(dpi, Math.min(160.0 * width / MIN_WIDTH, 160.0 * height / MIN_HEIGHT));
         int d = (int) Math.round(Math.max(MIN_DPI, Math.min(MAX_DPI, dpi)));

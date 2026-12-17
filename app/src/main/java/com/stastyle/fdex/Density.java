@@ -1,10 +1,12 @@
 package com.stastyle.fdex;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 
 /**
  * The DeX desktop's density, as a share of the phone's own: lower packs more onto the screen.
- * "Normal" gives 320 dpi on the Fold's inner screen at its 420 dpi default.
+ * "Normal" gives 320 dpi on the Fold's inner screen at its 420 dpi default. On the TV, in the car
+ * and on a computer the resolution setting (see {@link Resolution}) comes on top.
  */
 final class Density {
 
@@ -31,12 +33,17 @@ final class Density {
         return Math.max(MIN_DPI, Math.round(phoneDpi * FACTORS[level]));
     }
 
+    /** Where the size and resolution settings are kept. */
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
     static int level(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LEVEL, DEFAULT_LEVEL);
+        return prefs(context).getInt(KEY_LEVEL, DEFAULT_LEVEL);
     }
 
     static void setLevel(Context context, int level) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LEVEL, level).apply();
+        prefs(context).edit().putInt(KEY_LEVEL, level).apply();
     }
 
     /** The density to give the DeX display, for the screen {@code context} is shown on. */
@@ -48,9 +55,10 @@ final class Density {
         return TV_DPI[level < 0 || level >= TV_DPI.length ? DEFAULT_LEVEL : level];
     }
 
-    /** The density of DeX on the TV while casting. */
+    /** The density of DeX on the TV while casting, at its 1080 lines and the resolution chosen for it. */
     static int tvDpi(Context context) {
-        return tvDpi(level(context));
+        return Resolution.scale(tvDpi(level(context)), VideoCapture.HEIGHT,
+                Resolution.lines(context, DexController.Where.TV));
     }
 
     /**
@@ -65,5 +73,11 @@ final class Density {
         if (level < 0 || level >= CAR_DP.length) level = DEFAULT_LEVEL;
         int side = Math.min(width, height);
         return Math.max(MIN_DPI, Math.round(side * 160f / CAR_DP[level]));
+    }
+
+    /** As {@link #carDpi(int, int, int)}, at the size and the resolution chosen for the car. */
+    static int carDpi(Context context, int width, int height) {
+        return Resolution.scale(carDpi(width, height, level(context)), Math.min(width, height),
+                Resolution.lines(context, DexController.Where.CAR));
     }
 }

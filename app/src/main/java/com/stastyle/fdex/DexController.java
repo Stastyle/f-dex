@@ -166,8 +166,8 @@ final class DexController {
     }
 
     /**
-     * The desktop size setting changed: DeX on the TV, in the car or on a computer takes it at
-     * once; on the phone it applies when the activity's surface is attached again.
+     * The desktop size or a resolution setting changed: DeX on the TV, in the car or on a computer
+     * takes it at once; on the phone it applies when the activity's surface is attached again.
      */
     void densityChanged() {
         Sink t = tv;
@@ -181,7 +181,7 @@ final class DexController {
         if (t.where() == Where.TV) {
             dpi = Density.tvDpi(app);
         } else if (t.where() == Where.CAR) {
-            dpi = Density.carDpi(t.width(), t.height(), Density.level(app));
+            dpi = Density.carDpi(app, t.width(), t.height());
         } else {
             return;
         }

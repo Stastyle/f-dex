@@ -2,6 +2,10 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.07
+
+- Resolution in Settings, separately for a computer, the TV and the car, picked from a menu: Automatic, 720p, 900p, 1080p, 1440p or 2160p. More lines fit more on the screen, with smaller text, icons and widgets; fewer make them bigger. DeX still draws at the screen's own pixels, so it stays sharp, and the desktop size setting zooms on top. A change applies at once.
+
 ## v1.10.06
 
 - DeX in the car fills the whole screen again: the black column at the right is gone. Android Auto's two buttons (at the top right, and the arrows one at the bottom right) are clear now, so nothing shows over DeX. For a few seconds after a touch a tap on those two spots does not reach DeX; if a swipe does nothing, tap the bottom right corner.

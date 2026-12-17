@@ -289,7 +289,7 @@ final class PcSession {
         onVideo(this::updateSound);
     }
 
-    /** The desktop size setting changed: DeX takes it at once, in the same window. Main thread. */
+    /** The desktop size or resolution setting changed: DeX takes it at once, in the same window. Main thread. */
     void densityChanged() {
         onVideo(() -> {
             if (capture != null) show(windowWidth, windowHeight, windowDpr);
@@ -311,7 +311,8 @@ final class PcSession {
         windowWidth = w;
         windowHeight = h;
         windowDpr = dpr;
-        PcView.Fit f = PcView.fit(w, h, dpr, Density.level(app), PcView.FPS);
+        PcView.Fit f = PcView.fit(w, h, dpr, Density.level(app), Resolution.lines(app, DexController.Where.PC),
+                PcView.FPS);
         if (capture != null && f.equals(fit)) {
             announce(f);
             capture.requestKeyFrame();
