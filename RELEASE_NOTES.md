@@ -2,6 +2,11 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.10.03
+
+- DeX in the car: the power button in the top right corner is gone, so nothing covers DeX any more. Android Auto insists on at least one button there, and on the pan button for swipes; they now stay in a narrow black column at the right of the car's screen, and DeX takes the rest. The button there is F-Dex's icon: a tap on it says where Stop is.
+- To stop DeX in the car, tap **Stop** on the phone, in F-Dex or its notification.
+
 ## v1.10.02
 
 - DeX on a computer: the bar at the top of the browser page is gone, so nothing covers DeX any more (it sat over the windows' minimize, maximize and close buttons). DeX now fills the whole page.
