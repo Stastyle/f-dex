@@ -32,8 +32,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * DeX on one computer the user allowed: the desktop drawn into a video encoder at the size of the
  * computer's browser window, its frames sent to the page, and the page's mouse, wheel and keys
  * injected back into DeX. The phone's sound goes to the page too (the setting "Sound on the
- * computer", if the browser can play it), and the phone itself is silent meanwhile. Outlives a dropped connection by {@link #GRACE_MS}, so a reload or
- * a Wi-Fi hiccup picks up where it was.
+ * computer", if the browser can play it), and the phone itself is silent meanwhile. Outlives a
+ * dropped connection by {@link #GRACE_MS}, so a reload or a Wi-Fi hiccup picks up where it was.
+ * With a lock code set (see PcLock), a computer left alone hides DeX until the code is typed on
+ * it; DeX and its sound go on meanwhile, but no picture goes out and no input comes in.
  *
  * <p>Threads: the connection's own thread reads the page's messages and injects input; a video
  * thread makes and replaces encoders as the window changes size, and starts and stops the sound;
@@ -47,6 +49,8 @@ final class PcSession {
     private static final int MAX_TEXT = 64;
     /** How long DeX may take to start (Shizuku, then the display) before the computer gives up. */
     private static final long SHOW_TIMEOUT_S = 30;
+    /** How often a computer left alone is looked at, to lock it. */
+    private static final long LOCK_CHECK_MS = 5000;
     private static final String TAG = FdexDisplayService.TAG;
 
     /** The computer's address. */
@@ -98,6 +102,20 @@ final class PcSession {
     private final DexController.Listener dexListener = this::dexChanged;
     /** The virtual keyboard is plugged in, for Hebrew; read by the connection's thread. */
     private volatile boolean keyboard;
+    /** DeX is hidden on the computer until the code is typed; read by the other threads. */
+    private volatile boolean locked;
+    private int wrongCodes;
+    /** When the computer last moved its mouse or typed (elapsedRealtime); set by the connection's thread. */
+    private volatile long lastTouch = SystemClock.elapsedRealtime();
+    private final Runnable lockCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (ended) return;
+            long idle = PcLock.idleMs(app);
+            if (!locked && idle > 0 && SystemClock.elapsedRealtime() - lastTouch >= idle) lock();
+            main.postDelayed(this, LOCK_CHECK_MS);
+        }
+    };
 
     // Input, from the connection's thread and (to let go of it all) the main thread.
     private final Object input = new Object();
@@ -107,13 +125,16 @@ final class PcSession {
     private final Set<Integer> keysDown = new HashSet<>();
     private final PcDragStats drag = new PcDragStats();
 
-    PcSession(Context app, PcController owner, String address) {
+    /** {@code locked}: starts locked, if a lock code is set. Main thread. */
+    PcSession(Context app, PcController owner, String address, boolean locked) {
         this.app = app;
         this.log = new CarLog(app, "pc");
         this.dex = DexController.get(app);
         this.owner = owner;
         this.address = address;
         this.soundWanted = PcController.soundOn(app);
+        this.locked = locked && PcLock.isSet(app);
+        main.postDelayed(lockCheck, LOCK_CHECK_MS);
     }
 
     /** A line about this computer in Android's log and pc.log. */
@@ -151,6 +172,7 @@ final class PcSession {
         try {
             welcome.put("token", token);
             welcome.put("address", address);
+            welcome.put("locked", locked);
         } catch (JSONException e) {
             throw new IllegalArgumentException(e);
         }
@@ -167,6 +189,31 @@ final class PcSession {
 
     boolean connected() {
         return link != null;
+    }
+
+    /** True while DeX is hidden on the computer until its lock code is typed. */
+    boolean locked() {
+        return locked;
+    }
+
+    /**
+     * The server moved to {@code port}: the page goes there, with {@code token} to come back
+     * with. Main thread.
+     */
+    void move(int port, String token) {
+        if (ended) return;
+        this.token = token;
+        PcLink l = link;
+        if (l == null) return;
+        JSONObject m = message("move");
+        try {
+            m.put("port", port);
+            m.put("token", token);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+        note("follows the server to port " + port);
     }
 
     /** The page's socket broke or it said goodbye ({@code bye}). Main thread. */
@@ -191,24 +238,47 @@ final class PcSession {
      */
     void message(PcLink l, JSONObject m) {
         if (ended || l != link) return;
-        switch (m.optString("t")) {
+        String t = m.optString("t");
+        if (locked) {
+            // Only the code, and what keeps the picture ready for once it is typed.
+            switch (t) {
+                case "unlock":
+                    String code = m.optString("code");
+                    main.post(() -> unlock(l, code));
+                    break;
+                case "blur":
+                    releaseInput();
+                    break;
+                case "size":
+                    resize(m);
+                    break;
+                default:
+                    break;
+            }
+            return;
+        }
+        switch (t) {
             case "move":
             case "down":
             case "up":
-                owner.touched();
+                touched();
                 mouse(m);
                 break;
             case "wheel":
-                owner.touched();
+                touched();
                 wheel(m);
                 break;
             case "key":
-                owner.touched();
+                touched();
                 key(m);
                 break;
             case "text":
-                owner.touched();
+                touched();
                 text(m.optString("s"));
+                break;
+            case "unlock":
+                // Opened a moment ago (the code was turned off): the page can stop asking.
+                main.post(() -> unlock(l, null));
                 break;
             case "blur":
                 releaseInput();
@@ -226,12 +296,79 @@ final class PcSession {
         }
     }
 
+    private void touched() {
+        lastTouch = SystemClock.elapsedRealtime();
+        owner.touched();
+    }
+
+    // ---- the lock ----
+
+    /** Hides DeX on the computer until its lock code is typed there; DeX goes on. Main thread. */
+    void lock() {
+        if (ended || locked) return;
+        locked = true;
+        wrongCodes = 0;
+        releaseInput();
+        note("locked");
+        PcLink l = link;
+        if (l != null) l.send("lock");
+        owner.changed();
+    }
+
+    /** The code typed on the computer: the right one opens DeX, too many wrong end it there. Main thread. */
+    private void unlock(PcLink l, String code) {
+        if (ended || l != link) return;
+        if (!locked) {
+            l.send("unlocked");
+            return;
+        }
+        String sealed = PcLock.sealed(app);
+        if (sealed == null || PcLock.matches(sealed, code)) {
+            opened();
+            return;
+        }
+        wrongCodes++;
+        note("wrong lock code");
+        if (wrongCodes >= PcLock.MAX_WRONG) {
+            owner.lockedOut(this);
+            close("lockout");
+            return;
+        }
+        JSONObject m = message("wrongcode");
+        try {
+            m.put("left", PcLock.MAX_WRONG - wrongCodes);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+    }
+
+    /** The lock code was set, changed or turned off on the phone. Main thread. */
+    void lockChanged() {
+        if (!ended && locked && !PcLock.isSet(app)) opened();
+    }
+
+    private void opened() {
+        locked = false;
+        wrongCodes = 0;
+        lastTouch = SystemClock.elapsedRealtime();
+        note("unlocked");
+        PcLink l = link;
+        if (l != null) l.send("unlocked");
+        // The page skipped every frame meanwhile: it starts again from a whole picture.
+        onVideo(() -> {
+            if (capture != null) capture.requestKeyFrame();
+        });
+        owner.changed();
+    }
+
     /** Ends DeX on the computer: tells the page, and DeX goes back as it was. Main thread. */
     void close(String reason) {
         if (ended) return;
         ended = true;
         note("ends (" + reason + ")");
         main.removeCallbacks(graceOver);
+        main.removeCallbacks(lockCheck);
         if (listening) dex.removeListener(dexListener);
         listening = false;
         releaseInput();
@@ -411,7 +548,7 @@ final class PcSession {
     /** An encoder thread: one frame, after a 9-byte header (key frame flag, time stamp in µs). */
     private int sendFrame(int gen, VideoCapture c, byte[] frame, int length, boolean key, long captureNs) {
         PcLink l = link;
-        if (gen != generation.get() || l == null) return 0;
+        if (gen != generation.get() || l == null || locked) return 0;
         byte[] prefix = new byte[9];
         prefix[0] = (byte) (key ? 1 : 0);
         long us = captureNs / 1000;

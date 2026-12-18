@@ -146,6 +146,20 @@ h1 {
   user-select: none;
 }
 
+.lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  z-index: 4;
+}
+
+/* Dots, not digits, and nothing for a password manager to keep. */
+.code { -webkit-text-security: disc; }
+
 .notice {
   position: absolute;
   left: 50%;

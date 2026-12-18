@@ -11,6 +11,7 @@
   const stage = $("stage");
   const canvas = $("screen");
   const pin = $("pin");
+  const code = $("code");
 
   /** The phone's pass for this tab: back in after a reload or a drop without the PIN. */
   const TOKEN = "fdex.token";
@@ -44,6 +45,8 @@
   let ended = false;
   /** DeX is on this page (the stage shows), also while reconnecting. */
   let inside = false;
+  /** DeX is hidden here until the lock code is typed; it goes on on the phone. */
+  let lockedNow = false;
   let retries = 0;
   let retryUntil = 0;
   let retryTimer = 0;
@@ -246,6 +249,23 @@
         retries = 0;
         retryUntil = 0;
         enterStage();
+        if (m.locked) showLock(null);
+        else hideLock();
+        break;
+      case "lock":
+        showLock(null);
+        break;
+      case "unlocked":
+        hideLock();
+        break;
+      case "wrongcode":
+        showLock(m.left > 0
+          ? "Wrong code. " + m.left + (m.left === 1 ? " try" : " tries") + " left."
+          : "Wrong code.");
+        break;
+      case "move":
+        ended = true;
+        moveTo(m.port, m.token);
         break;
       case "video":
         newVideo(m.w, m.h);
@@ -284,6 +304,10 @@
       case "bye":
         doorEnd("Disconnected.");
         break;
+      case "lockout":
+        sessionStorage.removeItem(TOKEN);
+        doorEnd("Too many wrong lock codes. DeX left this computer: to come back, type the PIN shown on the phone and allow it there.");
+        break;
       default:
         doorEnd("DeX on this computer ended.");
         break;
@@ -309,6 +333,23 @@
     doorEnd(inside
       ? "Lost the connection to the phone. Check that it is still on the same network."
       : "Cannot reach the phone. Check that DeX on a computer is still on, and that this computer is on the same network.");
+  }
+
+  /** The phone moved DeX to a new port (it does once a day): this page follows, with the pass it got. */
+  function moveTo(port, token) {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      doorEnd("The phone moved DeX on a computer. Open the new address shown on the phone.");
+      return;
+    }
+    abandon();
+    stopPing();
+    if (inside) showNotice("Moving to a new address…");
+    const u = new URL(location.href);
+    u.port = String(port);
+    u.pathname = "/";
+    u.search = "";
+    u.hash = token || "";
+    location.replace(u.href);
   }
 
   function startPing() {
@@ -350,6 +391,8 @@
 
   function leaveStage() {
     inside = false;
+    lockedNow = false;
+    $("lock").hidden = true;
     stage.hidden = true;
     hideNotice();
     closeDecoder();
@@ -359,6 +402,52 @@
     videoW = videoH = 0;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
+
+  // ---- The lock ----
+
+  /** Hides DeX until the lock code is typed; {@code error} says why the last one was not it. */
+  function showLock(error) {
+    if (!lockedNow) {
+      lockedNow = true;
+      releaseAll(false);
+      // Nothing of DeX stays on the page, not even its last picture.
+      closeDecoder();
+      if (ctx) {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+    $("lock").hidden = false;
+    $("lock-error").hidden = !error;
+    $("lock-error").textContent = error || "";
+    code.value = "";
+    code.focus();
+  }
+
+  function hideLock() {
+    if (!lockedNow) return;
+    lockedNow = false;
+    $("lock").hidden = true;
+    code.value = "";
+    needKey = true;
+    canvas.focus();
+  }
+
+  code.addEventListener("input", () => {
+    code.value = code.value.replace(/\D/g, "").slice(0, 6);
+  });
+
+  $("lock-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const digits = code.value.replace(/\D/g, "");
+    if (digits.length < 4) {
+      showLock("The lock code has 4 to 6 digits.");
+      return;
+    }
+    wakeSound();
+    send({ t: "unlock", code: digits });
+    code.value = "";
+  });
 
   function showNotice(text) {
     $("notice-text").textContent = text;
@@ -437,6 +526,7 @@
       soundPacket(buf);
       return;
     }
+    if (lockedNow) return;
     const key = (bytes[0] & 1) === 1;
     const timestamp = Number(new DataView(buf).getBigUint64(1));
     const data = bytes.subarray(9);
@@ -733,7 +823,7 @@
   // ---- The keyboard ----
 
   window.addEventListener("keydown", (e) => {
-    if (!inside || e.isComposing || e.keyCode === 229) return;
+    if (!inside || lockedNow || e.isComposing || e.keyCode === 229) return;
     wakeSound();
     if (e.code === "F11") {
       e.preventDefault();
@@ -774,6 +864,11 @@
   });
 
   // ---- Start ----
+
+  // Sent here by the phone moving to a new port: the pass comes in the address, and leaves it at once.
+  const passed = location.hash.slice(1);
+  if (/^[0-9a-f]{48}$/.test(passed)) sessionStorage.setItem(TOKEN, passed);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 
   if (!window.isSecureContext || typeof VideoDecoder === "undefined") {
     $("no-codecs").hidden = false;

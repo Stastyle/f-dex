@@ -2,6 +2,7 @@ package com.stastyle.fdex;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.StatusBarManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
@@ -15,6 +16,8 @@ import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.format.DateUtils;
@@ -23,7 +26,10 @@ import android.text.style.ImageSpan;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.RadioGroup;
@@ -192,6 +198,9 @@ public final class MainActivity extends Activity
             PcController.get(this).soundChanged();
         });
         findViewById(R.id.pc_sound_row).setOnClickListener(v -> pcSound.toggle());
+        findViewById(R.id.pc_lock_row).setOnClickListener(v -> editLockCode());
+        setUpLockAfter();
+        showLockSetting();
 
         RadioGroup density = findViewById(R.id.density);
         int segment = Hero.segment(Density.level(this));
@@ -363,7 +372,8 @@ public final class MainActivity extends Activity
                 dot = R.color.dot_on;
                 heroStatus.setText(R.string.hero_status_pc_on);
                 heroTitle.setText(getString(R.string.hero_pc_title, pc.computer()));
-                heroText.setText(pc.connected() ? R.string.hero_pc_text : R.string.hero_pc_dropped_text);
+                heroText.setText(!pc.connected() ? R.string.hero_pc_dropped_text
+                        : pc.computerLocked() ? R.string.hero_pc_screen_locked_text : R.string.hero_pc_text);
                 break;
             case DEX_ON_CAR:
                 dot = R.color.dot_on;
@@ -686,6 +696,97 @@ public final class MainActivity extends Activity
         chip.setContentDescription(getString(added ? R.string.chip_added_description : R.string.chip_add_description, name));
         chip.setBackgroundResource(added ? R.drawable.chip_on : R.drawable.chip_add);
         chip.setTextColor(getColor(added ? R.color.chip_on_text : R.color.primary));
+    }
+
+    /** The lock code of DeX on a computer: set twice, saved only as a hash; or turned off. */
+    private void editLockCode() {
+        EditText code = lockField(R.string.pc_lock_hint);
+        EditText again = lockField(R.string.pc_lock_again_hint);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(code);
+        box.addView(again);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setIcon(R.drawable.ic_lock)
+                .setTitle(R.string.pc_lock_title)
+                .setMessage(R.string.pc_lock_message)
+                .setView(box)
+                .setPositiveButton(R.string.pc_lock_save, null)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (PcLock.isSet(this)) b.setNeutralButton(R.string.pc_lock_turn_off, (d, w) -> setLockCode(null));
+        AlertDialog dialog = b.create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String c = code.getText().toString();
+            if (!PcLock.valid(c)) {
+                code.setError(getString(R.string.pc_lock_invalid));
+                code.requestFocus();
+                return;
+            }
+            if (!c.equals(again.getText().toString())) {
+                again.setError(getString(R.string.pc_lock_mismatch));
+                again.requestFocus();
+                return;
+            }
+            setLockCode(c);
+            dialog.dismiss();
+        }));
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        code.requestFocus();
+    }
+
+    private EditText lockField(int hint) {
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(PcLock.MAX_DIGITS)});
+        e.setHint(hint);
+        e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return e;
+    }
+
+    private void setLockCode(String code) {
+        PcLock.setCode(this, code);
+        Toast.makeText(this, code != null ? R.string.pc_lock_saved : R.string.pc_lock_removed, Toast.LENGTH_SHORT).show();
+        showLockSetting();
+        PcController.get(this).lockChanged();
+    }
+
+    /** "Lock after": a tap offers the minutes. */
+    private void setUpLockAfter() {
+        TextView value = findViewById(R.id.pc_lock_after);
+        findViewById(R.id.pc_lock_after_row).setOnClickListener(v -> {
+            if (!PcLock.isSet(this)) {
+                editLockCode();
+                return;
+            }
+            PopupMenu menu = new PopupMenu(this, value);
+            Menu items = menu.getMenu();
+            for (int minutes : PcLock.MINUTES) {
+                items.add(Menu.NONE, minutes, Menu.NONE, getString(R.string.pc_lock_after_value, minutes));
+            }
+            items.setGroupCheckable(Menu.NONE, true, true);
+            MenuItem current = items.findItem(PcLock.minutes(this));
+            if (current != null) current.setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                PcLock.setMinutes(this, item.getItemId());
+                showLockSetting();
+                PcController.get(this).lockChanged();
+                return true;
+            });
+            menu.show();
+        });
+    }
+
+    private void showLockSetting() {
+        boolean on = PcLock.isSet(this);
+        TextView lock = findViewById(R.id.pc_lock);
+        lock.setText(on ? R.string.pc_lock_on : R.string.pc_lock_off);
+        TextView after = findViewById(R.id.pc_lock_after);
+        after.setText(on ? getString(R.string.pc_lock_after_value, PcLock.minutes(this))
+                : getString(R.string.pc_lock_after_off));
+        findViewById(R.id.pc_lock_after_row).setAlpha(on ? 1f : 0.5f);
     }
 
     /** A resolution row: it shows the choice for {@code where}, and a tap offers them all. */

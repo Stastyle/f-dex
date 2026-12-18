@@ -20,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,9 +33,10 @@ import javax.net.ssl.SSLSocket;
 
 /**
  * The phone's small web server for DeX on a computer: HTTPS with the phone's own certificate
- * (see PcCert) on one port from 8443, serving the page's three files and its WebSocket. Only
- * computers on the phone's local network get an answer; plain HTTP to the same port gets sent on
- * to HTTPS, so typing the address without "https://" works too. One thread per connection.
+ * (see PcCert) on a random five-digit port (see PcPort), serving the page's three files and its
+ * WebSocket. Only computers on the phone's local network get an answer; plain HTTP to the same port
+ * gets sent on to HTTPS, so typing the address without "https://" works too. One thread per
+ * connection.
  */
 final class PcServer {
 
@@ -43,8 +45,8 @@ final class PcServer {
         void serve(PcLink link);
     }
 
-    static final int FIRST_PORT = 8443;
-    static final int LAST_PORT = 8450;
+    /** Random ports tried before giving up. */
+    private static final int PORT_TRIES = 20;
     /** The page needs two or three at a time; more is someone knocking. */
     private static final int MAX_CONNECTIONS = 16;
     /** For the first bytes and the TLS handshake. */
@@ -66,7 +68,7 @@ final class PcServer {
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
-    /** Binds the first free port from {@link #FIRST_PORT}; {@link #start} then takes connections. */
+    /** Binds a free random port; {@link #start} then takes connections. */
     PcServer(Context app, SSLContext tls, Hooks hooks) throws IOException {
         this.tls = tls;
         this.hooks = hooks;
@@ -81,11 +83,12 @@ final class PcServer {
         files.put("/", files.get("/index.html"));
         ServerSocket s = null;
         IOException last = null;
-        for (int port = FIRST_PORT; port <= LAST_PORT && s == null; port++) {
+        SecureRandom random = new SecureRandom();
+        for (int i = 0; i < PORT_TRIES && s == null; i++) {
             ServerSocket tryIt = new ServerSocket();
             try {
                 tryIt.setReuseAddress(true);
-                tryIt.bind(new InetSocketAddress(port), 16);
+                tryIt.bind(new InetSocketAddress(PcPort.random(random)), 16);
                 s = tryIt;
             } catch (IOException e) {
                 tryIt.close();

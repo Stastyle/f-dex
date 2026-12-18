@@ -635,6 +635,86 @@
 
             <View style="@style/FDex.Divider" />
 
+            <!-- The lock code of DeX on a computer: a dialog. -->
+            <LinearLayout
+                android:id="@+id/pc_lock_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_lock" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_lock_title" />
+
+                    <TextView
+                        android:id="@+id/pc_lock"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dropdown"
+                    android:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
+            <!-- How soon a computer left alone locks: a menu. -->
+            <LinearLayout
+                android:id="@+id/pc_lock_after_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_timer" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_lock_after_title" />
+
+                    <TextView
+                        android:id="@+id/pc_lock_after"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="12dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dropdown"
+                    android:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
             <!-- Quick-settings buttons. -->
             <LinearLayout
                 style="@style/FDex.Row"

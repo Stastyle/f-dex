@@ -106,6 +106,7 @@ public final class PcService extends Service implements PcController.Listener {
         @Override
         public void run() {
             pc.checkIdle(phoneLocked());
+            pc.checkPort();
             if (pc.isActive()) main.postDelayed(this, CHECK_MS);
         }
     };
@@ -190,7 +191,8 @@ public final class PcService extends Service implements PcController.Listener {
         boolean secret = false;
         if (computer != null) {
             title = getString(R.string.pc_notif_on, computer);
-            text = getString(pc.connected() ? R.string.pc_notif_on_text : R.string.pc_notif_dropped_text);
+            text = getString(!pc.connected() ? R.string.pc_notif_dropped_text
+                    : pc.computerLocked() ? R.string.pc_notif_on_locked_text : R.string.pc_notif_on_text);
         } else if (pc.locked()) {
             title = getString(R.string.pc_notif_locked);
             text = getString(R.string.pc_notif_locked_text);
@@ -205,7 +207,8 @@ public final class PcService extends Service implements PcController.Listener {
             } else if (url == null) {
                 text = getString(R.string.pc_no_network);
             } else {
-                text = getString(R.string.pc_notif_waiting_text, url, pc.pin());
+                // Not the PIN: it shows only in the app.
+                text = getString(R.string.pc_notif_waiting_text, url);
                 secret = true;
             }
         }
@@ -222,7 +225,7 @@ public final class PcService extends Service implements PcController.Listener {
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_computer),
                         getString(R.string.action_stop), stopIntent(this)).build());
         if (secret) {
-            // The PIN is not for the lock screen.
+            // Not even the address on the lock screen.
             b.setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setPublicVersion(new Notification.Builder(this, CHANNEL)
                             .setSmallIcon(R.drawable.ic_computer)

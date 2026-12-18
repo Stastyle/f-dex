@@ -23,8 +23,9 @@ import javax.net.ssl.SSLContext;
  * DeX on a computer: the phone's web server, off until the user starts it, and who may use it.
  * A computer gets in with the PIN the phone shows (new on every start and after every use, see
  * PcGate) and the user's Allow on the phone; then, for this run of the server, it comes back
- * after a drop without either. One computer at a time. The server stops with Stop, and by itself
- * once the phone has been locked a long while with no one using DeX from the computer. Main thread.
+ * after a drop without either. One computer at a time. The server listens on a random port, a new
+ * one on every start and once a day (see PcPort). It stops with Stop, and by itself once the phone
+ * has been locked a long while with no one using DeX from the computer. Main thread.
  */
 final class PcController {
 
@@ -102,6 +103,10 @@ final class PcController {
     /** When the phone was last found locked (0 while it is in use). */
     private long lockedSince;
     private volatile long lastInput;
+    /** When the server began to listen on its port (elapsedRealtime). */
+    private long portSince;
+    /** A new server is opening, to move to. */
+    private boolean moving;
 
     private final Runnable askTimeout = () -> answer(false);
     /** The addresses last shown, to tell the screen and the notification when they change. */
@@ -204,7 +209,7 @@ final class PcController {
         return session != null && session.connected();
     }
 
-    /** Starts the server, with a new PIN. */
+    /** Starts the server, on a new random port with a new PIN. */
     void start() {
         if (state != State.OFF) return;
         lastError = null;
@@ -215,29 +220,77 @@ final class PcController {
         setState(State.WAITING);
         PcService.start(app);
         new Thread(() -> {
-            PcServer s;
-            try {
-                PcCert.Identity id = PcCert.load(new File(app.getFilesDir(), "pc"), random);
-                SSLContext tls = PcCert.tls(id);
-                s = new PcServer(app, tls, this::serve);
-                Log.i(TAG, "computer server certificate " + id.fingerprint());
-            } catch (IOException | java.security.GeneralSecurityException | RuntimeException e) {
-                Log.w(TAG, "computer server: " + e);
-                main.post(() -> {
-                    if (run == me) end(SERVER_FAILED);
-                });
-                return;
-            }
+            PcServer s = openServer();
             main.post(() -> {
+                if (s == null) {
+                    if (run == me) end(SERVER_FAILED);
+                    return;
+                }
                 if (run != me || state == State.OFF) {
                     s.close();
                     return;
                 }
                 server = s;
+                portSince = SystemClock.elapsedRealtime();
                 s.start();
                 notifyListeners();
             });
         }, "fdex-pc-start").start();
+    }
+
+    /** A server on a new random port, not yet taking connections; null if it cannot. Not the main thread. */
+    private PcServer openServer() {
+        try {
+            PcCert.Identity id = PcCert.load(new File(app.getFilesDir(), "pc"), random);
+            SSLContext tls = PcCert.tls(id);
+            PcServer s = new PcServer(app, tls, this::serve);
+            Log.i(TAG, "computer server certificate " + id.fingerprint());
+            return s;
+        } catch (IOException | java.security.GeneralSecurityException | RuntimeException e) {
+            Log.w(TAG, "computer server: " + e);
+            return null;
+        }
+    }
+
+    /**
+     * Called now and then (see PcService): once a day the server moves to a new port, at a
+     * moment the computer is left alone, and a computer showing DeX follows it there.
+     */
+    void checkPort() {
+        if (state == State.OFF || server == null || moving || asking != null) return;
+        if (session != null && !session.connected()) return;  // it could not follow
+        long now = SystemClock.elapsedRealtime();
+        if (PcPort.moveNow(now - portSince, now - lastInput)) movePort();
+    }
+
+    /**
+     * Moves the server to a new random port: every computer needs a new PIN there, but the one
+     * showing DeX follows with a new token and goes on.
+     */
+    private void movePort() {
+        moving = true;
+        int me = run;
+        new Thread(() -> {
+            PcServer s = openServer();
+            main.post(() -> {
+                moving = false;
+                if (s == null) return;  // tried again in a minute
+                if (run != me || state == State.OFF || asking != null) {
+                    s.close();
+                    return;
+                }
+                PcServer old = server;
+                server = s;
+                portSince = SystemClock.elapsedRealtime();
+                s.start();
+                PcSession ss = session;
+                String token = gate.renew(ss != null ? ss.address : null);
+                if (ss != null) ss.move(s.port(), token);
+                if (old != null) old.close();
+                Log.i(TAG, "computer server moved to port " + s.port());
+                notifyListeners();
+            });
+        }, "fdex-pc-move").start();
     }
 
     /** Stops the server; DeX leaves the computer, and every computer needs a new PIN. */
@@ -283,7 +336,25 @@ final class PcController {
             notifyListeners();
             return;
         }
-        begin(v, gate.issue(v.link.address));
+        begin(v, gate.issue(v.link.address), false);
+    }
+
+    /** True while DeX is hidden on the computer until its lock code is typed there. */
+    boolean computerLocked() {
+        return session != null && session.locked();
+    }
+
+    /** The lock code or its minutes changed on the phone: the computer showing DeX takes it at once. */
+    void lockChanged() {
+        PcSession s = session;
+        if (s != null) s.lockChanged();
+        notifyListeners();
+    }
+
+    /** Too many wrong lock codes on {@code s}'s computer: it does not come back without a new PIN. */
+    void lockedOut(PcSession s) {
+        Log.w(TAG, "computer " + s.address + ": wrong lock codes, out");
+        if (gate != null) gate.forget(s.address);
     }
 
     /** The computer moved its mouse or typed. Any thread. */
@@ -387,7 +458,8 @@ final class PcController {
                 session.attach(link, token, v.size, v.sound);
                 notifyListeners();
             } else if (session == null && asking == null) {
-                begin(v, token);
+                // Back after DeX left it, with no one's Allow this time: behind the lock code, if set.
+                begin(v, token, true);
             } else {
                 refuse(link, "busy");
             }
@@ -438,8 +510,8 @@ final class PcController {
         notifyListeners();
     }
 
-    private void begin(Visitor v, String token) {
-        PcSession s = new PcSession(app, this, v.link.address);
+    private void begin(Visitor v, String token, boolean locked) {
+        PcSession s = new PcSession(app, this, v.link.address, locked);
         session = s;
         v.session = s;
         lastInput = SystemClock.elapsedRealtime();
