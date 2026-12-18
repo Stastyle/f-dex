@@ -71,4 +71,30 @@ public class PcGateTest {
         g.forgetAll();
         assertFalse(g.valid(t, "192.168.1.7"));
     }
+
+    @Test
+    public void forgetDropsOneComputersTokens() {
+        PcGate g = new PcGate(new SecureRandom());
+        String a = g.issue("192.168.1.7"), b = g.issue("192.168.1.7"), c = g.issue("192.168.1.8");
+        g.forget("192.168.1.7");
+        assertFalse(g.valid(a, "192.168.1.7"));
+        assertFalse(g.valid(b, "192.168.1.7"));
+        assertTrue(g.valid(c, "192.168.1.8"));
+    }
+
+    @Test
+    public void renewStartsOverWithOneTokenForTheComputerThatFollows() {
+        PcGate g = new PcGate(new SecureRandom());
+        String pin = g.pin();
+        String old = g.issue("192.168.1.7"), other = g.issue("192.168.1.8");
+        for (int i = 0; i < PcGate.MAX_WRONG - 1; i++) g.check(wrong(pin));
+        String t = g.renew("192.168.1.7");
+        assertNotEquals(pin, g.pin());
+        assertEquals(PcGate.MAX_WRONG, g.left());
+        assertFalse(g.valid(old, "192.168.1.7"));
+        assertFalse(g.valid(other, "192.168.1.8"));
+        assertTrue(g.valid(t, "192.168.1.7"));
+        assertEquals(null, g.renew(null));
+        assertFalse(g.valid(t, "192.168.1.7"));
+    }
 }

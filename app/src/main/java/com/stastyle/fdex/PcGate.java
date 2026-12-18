@@ -93,6 +93,23 @@ final class PcGate {
         tokens.clear();
     }
 
+    /** Forgets the tokens of {@code address}: that computer needs a new PIN to come back. */
+    synchronized void forget(String address) {
+        tokens.values().removeIf(a -> a.equals(address));
+    }
+
+    /**
+     * Starts over when the server moves to a new port: a new PIN, no wrong tries, every token
+     * forgotten. Returns a new token for {@code address} (the computer that follows the server),
+     * or null if there is none.
+     */
+    synchronized String renew(String address) {
+        tokens.clear();
+        wrong = 0;
+        pin = newPin();
+        return address == null ? null : issue(address);
+    }
+
     private String newPin() {
         String p;
         do {

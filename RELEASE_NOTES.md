@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.02
+
+- DeX on a computer listens on a random five-digit port, a new one every time it starts, so its address is not the same from day to day. Once a day it moves to a new port too, at a moment the computer is left alone: a computer showing DeX follows it by itself and goes on (its browser leaves full screen, and its sound waits for a click).
+- The PIN no longer shows in the notification, only in the app.
+- Lock code on a computer, in Settings: 4 to 6 digits. Once the computer is left alone for the minutes set in Lock after (5 by default), its browser hides DeX and asks for the code; DeX and its sound go on meanwhile. Five wrong codes end DeX on that computer, and it needs a new PIN and Allow on the phone to come back. A computer that comes back on its own after DeX left it starts locked too.
+
 ## v1.11.01
 
 - A new desktop size or resolution no longer leaves DeX with only the wallpaper, without icons or widgets, every other time. Samsung's DeX launcher starts again for each change and every other time drops its desktop; F-Dex now notices that in the launcher's log within a second or two and brings the desktop back (it sets the density one dpi off, which nobody can see). On the TV, in the car and on a computer.

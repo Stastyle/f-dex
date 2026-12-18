@@ -46,6 +46,21 @@
     <span class="spinner" aria-hidden="true"></span>
     <span id="notice-text">Reconnecting…</span>
   </div>
+
+  <!-- Locked: DeX goes on, hidden until the lock code set on the phone is typed. -->
+  <div id="lock" class="lock" hidden>
+    <form id="lock-form" class="card" autocomplete="off">
+      <div class="brand"><span class="dot"></span>F-Dex</div>
+      <h1>DeX is locked</h1>
+      <p class="muted">This computer was left alone. Type the lock code set on the phone.</p>
+      <div class="pin-form">
+        <input id="code" class="pin code" type="text" inputmode="numeric" autocomplete="off"
+               maxlength="6" aria-label="Lock code" spellcheck="false">
+        <button class="primary" type="submit">Unlock</button>
+      </div>
+      <p id="lock-error" class="error" role="alert" hidden></p>
+    </form>
+  </div>
 </div>
 
 </body>

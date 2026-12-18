@@ -64,14 +64,15 @@ The touchpad:
 ### DeX on a computer
 
 1. Have the computer on the same network as the phone: the same Wi-Fi, or the phone's hotspot.
-2. Tap **On a computer** in the app. The card shows an address (such as `https://192.168.1.20:8443`) and a 6-digit PIN.
+2. Tap **On a computer** in the app. The card shows an address (such as `https://192.168.1.20:47213`) and a 6-digit PIN. The PIN shows only in the app, not in the notification.
 3. Open the address in Chrome or Edge on the computer. The first time, the browser warns about the phone's certificate: choose **Advanced**, then **Proceed**.
 4. Type the PIN, then tap **Allow** on the phone.
 5. DeX fills the browser window, with nothing on top of it. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **F11** shows it full screen and also keeps keys such as Esc and Alt+Tab in DeX.
 6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. Turn off **Sound on the computer** in Settings to keep the sound on the phone. Browsers start sound only after a click or a key on the page.
 7. To end it, tap **Stop** on the phone (card or notification).
+8. Optional: **Lock code on a computer** in Settings (4 to 6 digits). Once the computer is left alone for the minutes set in **Lock after** (5 by default), its browser hides DeX until the code is typed there; DeX and its sound go on meanwhile. Five wrong codes end DeX on that computer, and it needs a new PIN and your **Allow** to come back.
 
-Safety: it is off until you start it; the PIN is new every time and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
+Safety: it is off until you start it; it listens on a random five-digit port, a new one on every start and once a day (a computer showing DeX follows it by itself, at a moment it is left alone); the PIN is new every time, shows only in the app, and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
 
 ### DeX in Android Auto
 
@@ -104,8 +105,9 @@ Casting:
 DeX on a computer:
 
 - **PcController** owns the feature's state (off, waiting, asking, on) and its rules; **PcService** is its foreground service with the notification and **Stop**, holds the Wi-Fi awake, and stops the server when the phone stays locked unused; **PcAllowActivity** asks "Allow … to control DeX?".
-- **PcServer** is a small HTTPS server in plain Java on the first free port from 8443 (**PcHttp** for the requests, **WebSocket** for RFC 6455 framing). It answers only private addresses in the phone's own Wi-Fi, hotspot or USB subnet (**PcAccess**), and sends plain HTTP on to HTTPS. **PcCert** makes the phone's own EC P-256 key and self-signed certificate once and keeps it, so the browser's "proceed" holds from one session to the next.
+- **PcServer** is a small HTTPS server in plain Java on a random port from 10000 to 65535 (**PcHttp** for the requests, **WebSocket** for RFC 6455 framing). **PcPort** picks the port, new on every start; once a day **PcController** opens the server on a new one and sends the computer showing DeX there with a new token. It answers only private addresses in the phone's own Wi-Fi, hotspot or USB subnet (**PcAccess**), and sends plain HTTP on to HTTPS. **PcCert** makes the phone's own EC P-256 key and self-signed certificate once and keeps it, so the browser's "proceed" holds from one session to the next.
 - **PcGate** holds the one-time PIN, the lockout after 5 wrong tries, and the tokens that let an allowed computer come back after a drop.
+- **PcLock** keeps the lock code (only a salted SHA-256 of it) and its minutes. **PcSession** locks a computer left alone that long: it sends no frames and takes no input but the code until the right one comes, and ends after 5 wrong ones.
 - **PcSession** points the DeX display at a video encoder (the same low-latency H.264 settings as casting) at the browser window's size from **PcView**, sends the frames over the WebSocket through **PcLink** and **PcQueue** (late frames are dropped up to the next key frame, so the picture never lags behind), and lowers or raises the bit rate with **PcRate**. The phone's sound goes the same way as Opus (48 kHz stereo, 20 ms packets): **ShellSound** captures media playback in the shell-side service and routes it away from the speaker, so the phone is silent while the computer plays it; sound packets are small and go on even while video frames are dropped. The page's mouse and wheel go to **TvPointer** (the virtual USB mouse), keys go through **PcKeys** (the browser's physical key codes to Android key codes, so DeX shortcuts work), and typed characters as text (so Hebrew works).
 - The page (`assets/pc`) decodes the H.264 with WebCodecs and draws it on a canvas, and plays the sound with WebCodecs' AudioDecoder and Web Audio a little behind its arrival (longer after a network pause), with no outside library. It keeps the computer's own cursor, sends input as small JSON messages, and reconnects by itself.
 
