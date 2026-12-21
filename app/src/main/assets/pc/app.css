@@ -173,3 +173,64 @@ h1 {
   background: rgba(26, 29, 36, .92);
   z-index: 3;
 }
+
+/* ---- Files and text ---- */
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(26, 29, 36, .94);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .4);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.toast progress {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  background: #343a47;
+  overflow: hidden;
+}
+.toast progress::-webkit-progress-bar { background: #343a47; }
+.toast progress::-webkit-progress-value { background: var(--accent); }
+.toast progress::-moz-progress-bar { background: var(--accent); }
+
+.drop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 17, 21, .6);
+  border: 3px dashed var(--accent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+}
+.drop-card svg { color: var(--accent); }

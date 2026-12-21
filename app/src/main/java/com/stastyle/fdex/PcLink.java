@@ -20,8 +20,11 @@ final class PcLink {
 
     /** The page pings every 2 s; this long without a word, it is gone. */
     static final int READ_TIMEOUT_MS = 10_000;
-    /** The page's messages are small: a key, a move, a few characters of text. */
-    private static final int MAX_MESSAGE = 16 * 1024;
+    /**
+     * The page's messages are small (a key, a move, a few characters of text) but for text it
+     * copied, of up to ShellClipboard.MAX_TEXT characters, each up to six bytes in JSON.
+     */
+    private static final int MAX_MESSAGE = 1024 * 1024;
     /** About four frames, at most: the picture lags no more than that behind DeX. */
     private static final int QUEUE_BYTES = 1_500_000;
     private static final int QUEUE_FRAMES = 4;

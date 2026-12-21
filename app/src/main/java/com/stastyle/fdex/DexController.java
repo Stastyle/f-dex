@@ -420,6 +420,47 @@ final class DexController {
     }
 
     /**
+     * Tells {@code to} the text the phone copies (see ShellClipboard), never a sensitive clip,
+     * until {@link #clipOff}.
+     */
+    void clipOn(IFdexClip to) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return;
+        worker.execute(() -> {
+            try {
+                if (!l.clipOn(to)) Log.w(TAG, "clipboard not shared: " + l.lastError());
+            } catch (Exception e) {
+                Log.w(TAG, "clipOn failed: " + e);
+            }
+        });
+    }
+
+    void clipOff() {
+        IFdexDisplay l = link;
+        if (l == null) return;
+        worker.execute(() -> {
+            try {
+                l.clipOff();
+            } catch (Exception e) {
+                Log.w(TAG, "clipOff failed: " + e);
+            }
+        });
+    }
+
+    /** Puts text on the phone's clipboard; false if it could not. Waits for the service. */
+    boolean setClip(String text) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return false;
+        try {
+            if (l.setClipText(text)) return true;
+            Log.w(TAG, "clip not set: " + l.lastError());
+        } catch (Exception e) {
+            Log.w(TAG, "setClip failed: " + e);
+        }
+        return false;
+    }
+
+    /**
      * The phone's sound as the service captures it (see ShellSound), for a cast that can then do
      * without the screen capture: 16-bit stereo PCM at {@code rate} until the pipe is closed; null
      * if DeX is not on or Android refused. Waits for the service, so not on the main thread.

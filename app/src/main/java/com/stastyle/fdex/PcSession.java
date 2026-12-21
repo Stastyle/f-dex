@@ -16,6 +16,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -35,11 +36,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * computer", if the browser can play it), and the phone itself is silent meanwhile. Outlives a
  * dropped connection by {@link #GRACE_MS}, so a reload or a Wi-Fi hiccup picks up where it was.
  * With a lock code set (see PcLock), a computer left alone hides DeX until the code is typed on
- * it; DeX and its sound go on meanwhile, but no picture goes out and no input comes in.
+ * it; DeX and its sound go on meanwhile, but no picture goes out and no input comes in. Files go
+ * both ways (see PcTransfers), and text copied on either side can be pasted on the other (the
+ * setting "Shared clipboard"); neither while locked, and never a sensitive clip.
  *
- * <p>Threads: the connection's own thread reads the page's messages and injects input; a video
- * thread makes and replaces encoders as the window changes size, and starts and stops the sound;
- * the rest is the main thread's.
+ * <p>Threads: the connection's own thread reads the page's messages, injects input and puts the
+ * computer's text on the clipboard; a video thread makes and replaces encoders as the window
+ * changes size, and starts and stops the sound; a binder thread tells what the phone copied; the
+ * rest is the main thread's.
  */
 final class PcSession {
 
@@ -93,6 +97,17 @@ final class PcSession {
     private volatile boolean pagePlays;
     /** The setting "Sound on the computer"; set on the main thread. */
     private volatile boolean soundWanted;
+    /** The setting "Shared clipboard"; set on the main thread. */
+    private volatile boolean clipWanted;
+    /** The text last known on the phone's clipboard, so that the same is not put there again. */
+    private final Object clipLock = new Object();
+    private String phoneClip;
+    private final IFdexClip.Stub clipWatcher = new IFdexClip.Stub() {
+        @Override
+        public void clip(String text) {
+            phoneCopied(text);
+        }
+    };
 
     // The main thread's.
     /** The encoder surface DeX was last shown on. */
@@ -102,6 +117,10 @@ final class PcSession {
     private final DexController.Listener dexListener = this::dexChanged;
     /** The virtual keyboard is plugged in, for Hebrew; read by the connection's thread. */
     private volatile boolean keyboard;
+    /** DeX was shown on the computer, so the service is there for the clipboard. */
+    private boolean dexShown;
+    /** The phone's clipboard is watched for the computer. */
+    private boolean clipWatched;
     /** DeX is hidden on the computer until the code is typed; read by the other threads. */
     private volatile boolean locked;
     private int wrongCodes;
@@ -133,6 +152,7 @@ final class PcSession {
         this.owner = owner;
         this.address = address;
         this.soundWanted = PcController.soundOn(app);
+        this.clipWanted = PcController.clipOn(app);
         this.locked = locked && PcLock.isSet(app);
         main.postDelayed(lockCheck, LOCK_CHECK_MS);
     }
@@ -173,6 +193,7 @@ final class PcSession {
             welcome.put("token", token);
             welcome.put("address", address);
             welcome.put("locked", locked);
+            welcome.put("clip", clipWanted);
         } catch (JSONException e) {
             throw new IllegalArgumentException(e);
         }
@@ -181,6 +202,7 @@ final class PcSession {
         pagePlays = plays;
         resize(size);
         onVideo(this::updateSound);
+        updateClip();
     }
 
     String token() {
@@ -225,6 +247,7 @@ final class PcSession {
             close("bye");
             return;
         }
+        updateClip();
         note("connection lost, waiting " + GRACE_MS / 1000 + " s");
         // The phone plays its own sound again until the page is back.
         onVideo(this::updateSound);
@@ -276,6 +299,14 @@ final class PcSession {
                 touched();
                 text(m.optString("s"));
                 break;
+            case "clip":
+                touched();
+                computerCopied(m.optString("s"));
+                break;
+            case "put":
+                touched();
+                put(l, m);
+                break;
             case "unlock":
                 // Opened a moment ago (the code was turned off): the page can stop asking.
                 main.post(() -> unlock(l, null));
@@ -309,6 +340,9 @@ final class PcSession {
         locked = true;
         wrongCodes = 0;
         releaseInput();
+        updateClip();
+        // Files not on their way yet stay on the phone; those that are, go on.
+        owner.transfers().cancel(this, false);
         note("locked");
         PcLink l = link;
         if (l != null) l.send("lock");
@@ -352,6 +386,7 @@ final class PcSession {
         locked = false;
         wrongCodes = 0;
         lastTouch = SystemClock.elapsedRealtime();
+        updateClip();
         note("unlocked");
         PcLink l = link;
         if (l != null) l.send("unlocked");
@@ -380,6 +415,8 @@ final class PcSession {
         shownOn = null;
         if (keyboard && !dex.onTv()) dex.keyboardOff();
         keyboard = false;
+        updateClip();
+        owner.transfers().cancel(this, true);
         Runnable stopAll = () -> onVideo(() -> {
             stopSound();
             if (capture != null) encoders.add(capture);
@@ -418,6 +455,129 @@ final class PcSession {
         int w = m.optInt("w"), h = m.optInt("h");
         double dpr = m.optDouble("dpr", 1);
         onVideo(() -> show(w, h, dpr));
+    }
+
+    // ---- the clipboard and files ----
+
+    /** The setting "Shared clipboard" changed. Main thread. */
+    void setClip(boolean on) {
+        if (ended) return;
+        clipWanted = on;
+        updateClip();
+        PcLink l = link;
+        if (l == null) return;
+        JSONObject m = message("clipboard");
+        try {
+            m.put("on", on);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+    }
+
+    /**
+     * Watches the phone's clipboard for the computer while the setting is on, the page is there
+     * and DeX is not locked on it. Main thread.
+     */
+    private void updateClip() {
+        boolean on = !ended && clipWanted && dexShown && link != null && !locked;
+        if (on == clipWatched) return;
+        clipWatched = on;
+        if (on) {
+            dex.clipOn(clipWatcher);
+        } else {
+            dex.clipOff();
+        }
+    }
+
+    /** A binder thread: the phone copied {@code text}; the computer's clipboard gets it too. */
+    private void phoneCopied(String text) {
+        PcLink l = link;
+        if (ended || locked || !clipWanted || l == null || text == null) return;
+        synchronized (clipLock) {
+            phoneClip = text;
+        }
+        JSONObject m = message("clip");
+        try {
+            m.put("s", text);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+    }
+
+    /** The connection's thread: the computer's text, about to be pasted in DeX, goes on the phone's clipboard. */
+    private void computerCopied(String text) {
+        if (!clipWanted || text.isEmpty() || text.length() > ShellClipboard.MAX_TEXT) return;
+        synchronized (clipLock) {
+            if (text.equals(phoneClip)) return;
+        }
+        // Before the paste key that follows it, which this thread injects next.
+        if (!dex.setClip(text)) return;
+        synchronized (clipLock) {
+            phoneClip = text;
+        }
+    }
+
+    /** The connection's thread: the page asks where to upload a file dropped on DeX. */
+    private void put(PcLink l, JSONObject m) {
+        long size = m.optLong("size", -1);
+        JSONObject reply = message("put");
+        try {
+            reply.put("n", m.optInt("n"));
+            if (size < 0) {
+                reply.put("error", "bad");
+            } else if (!PcInbox.fits(app, size)) {
+                reply.put("error", "full");
+                note("no room on the phone for a file of " + size + " bytes");
+            } else {
+                PcTransfers.Ticket t = owner.transfers().upload(this, address, m.optString("name"), size,
+                        m.optString("type"), SystemClock.elapsedRealtime());
+                reply.put("url", "/u/" + t.id);
+            }
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(reply);
+    }
+
+    /**
+     * Shares a file from the phone: the computer's browser downloads it at once, from
+     * {@code source}, which is then the transfer's to close. False if it cannot now (no page, or
+     * locked); then {@code source} is still the caller's.
+     */
+    boolean offer(String name, long size, String type, InputStream source) {
+        PcLink l = link;
+        if (ended || locked || l == null) return false;
+        PcTransfers.Ticket t = owner.transfers().download(this, address, name, size, type, source,
+                SystemClock.elapsedRealtime());
+        JSONObject m = message("file");
+        try {
+            m.put("url", "/f/" + t.id);
+            m.put("name", t.name);
+            m.put("size", size);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+        note("shares a file of " + size + " bytes");
+        return true;
+    }
+
+    /** Shares text from the phone: it goes on the computer's clipboard. False if it cannot now. */
+    boolean offerText(String text) {
+        PcLink l = link;
+        if (ended || locked || l == null || text.isEmpty() || text.length() > ShellClipboard.MAX_TEXT) return false;
+        JSONObject m = message("clip");
+        try {
+            m.put("s", text);
+            m.put("shared", true);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        l.send(m);
+        note("shares text");
+        return true;
     }
 
     /** The setting "Sound on the computer" changed. Main thread. */
@@ -525,7 +685,10 @@ final class PcSession {
         }
         Log.i(TAG, "computer " + address + ": DeX at " + f.width() + "x" + f.height() + " " + f.dpi() + " dpi");
         main.post(() -> {
-            if (ended || keyboard) return;
+            if (ended) return;
+            dexShown = true;
+            updateClip();
+            if (keyboard) return;
             keyboard = true;
             dex.keyboardOn();
         });

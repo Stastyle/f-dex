@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.03
+
+- Files from the phone to a computer showing DeX: share them to **Send to computer** (in the share sheet only while a computer shows DeX), and the computer's browser downloads them at once. Shared text goes on the computer's clipboard.
+- Files from the computer to the phone: drag them from the computer onto DeX in the browser, or copy them there and press Ctrl+V in DeX. They are saved on the phone in Download/F-Dex, with a notification that opens them.
+- Shared clipboard, in Settings (on by default): text copied in DeX (or anywhere on the phone) can be pasted on the computer, and text copied on the computer pastes in DeX with Ctrl+V. Not while the computer is locked, and never a password or other text an app marks as sensitive.
+
 ## v1.11.02
 
 - DeX on a computer listens on a random five-digit port, a new one every time it starts, so its address is not the same from day to day. Once a day it moves to a new port too, at a moment the computer is left alone: a computer showing DeX follows it by itself and goes on (its browser leaves full screen, and its sound waits for a click).

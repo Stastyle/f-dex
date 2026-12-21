@@ -118,6 +118,8 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     private TouchScreen touch;
     private final Object soundLock = new Object();
     private ShellSound sound;
+    private final Object clipLock = new Object();
+    private ShellClipboard clipboard;
 
     /** Constructor used by Shizuku (API 13+). */
     public FdexDisplayService(Context context) {
@@ -256,6 +258,7 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
     }
 
     private void release() {
+        clipOff();
         soundOff();
         touchOff();
         keyboardOff();
@@ -579,6 +582,56 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
             touch = null;
             Log.i(TAG, "touchscreen no longer read");
         }
+    }
+
+    @Override
+    public boolean setClipText(String text) {
+        if (text == null || text.length() > ShellClipboard.MAX_TEXT) return false;
+        synchronized (clipLock) {
+            try {
+                clipboard().set(text);
+                return true;
+            } catch (Exception e) {
+                lastError = "clip: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+        }
+    }
+
+    @Override
+    public boolean clipOn(IFdexClip to) {
+        synchronized (clipLock) {
+            try {
+                clipboard().watch(text -> {
+                    try {
+                        to.clip(text);
+                        return true;
+                    } catch (RemoteException e) {
+                        return false;  // the app is gone
+                    }
+                });
+            } catch (Exception e) {
+                lastError = "clipboard: " + root(e);
+                Log.w(TAG, lastError);
+                return false;
+            }
+            Log.i(TAG, "clipboard shared with a computer");
+            return true;
+        }
+    }
+
+    @Override
+    public void clipOff() {
+        synchronized (clipLock) {
+            if (clipboard != null) clipboard.stop();
+        }
+    }
+
+    /** The clipboard; under clipLock. */
+    private ShellClipboard clipboard() throws ReflectiveOperationException {
+        if (clipboard == null) clipboard = new ShellClipboard();
+        return clipboard;
     }
 
     @Override
