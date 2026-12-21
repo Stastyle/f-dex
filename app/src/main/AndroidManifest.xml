@@ -138,6 +138,23 @@
             android:taskAffinity="com.stastyle.fdex.allow"
             android:theme="@style/Theme.FDex.Transparent" />
 
+        <!-- "Send to computer" in the share sheet; PcController puts it there only while a computer shows DeX. -->
+        <activity
+            android:name=".PcSendActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:label="@string/pc_send_label"
+            android:theme="@style/Theme.FDex.Transparent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".CastTileService"
             android:exported="true"

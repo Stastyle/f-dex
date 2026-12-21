@@ -2,7 +2,9 @@
 // phone's H.264 stream of the DeX desktop with WebCodecs, plays the phone's sound, and sends the
 // mouse, wheel and keys back. Messages are JSON text; video and sound come as binary: a byte of
 // flags (bit 0: key frame, bit 1: sound), the time stamp in microseconds (8 bytes, big-endian),
-// then the frame in Annex B, or one Opus packet (48 kHz stereo, 20 ms).
+// then the frame in Annex B, or one Opus packet (48 kHz stereo, 20 ms). Files dropped on DeX go
+// to the phone, files the phone shares download here, and text copied on one side pastes on the
+// other.
 "use strict";
 
 (() => {
@@ -39,6 +41,11 @@
   const SOUND_SLACK_S = 0.1;
   /** Ran dry again within this long: the network needs a longer lead. */
   const SOUND_DRY_MS = 10000;
+  /** Longer text is not shared with the phone (characters, as the phone counts them). */
+  const MAX_CLIP = 100000;
+  /** Ctrl+V waits this long for the browser's paste before the key goes to DeX anyway. */
+  const PASTE_WAIT_MS = 300;
+  const TOAST_MS = 5000;
 
   let ws = null;
   /** The phone said why it is over: no reconnecting. */
@@ -79,6 +86,23 @@
   let playAt = 0;
   let lead = SOUND_LEAD_S;
   let lastDry = 0;
+
+  /** The phone's setting "Shared clipboard". */
+  let clipOn = true;
+  /** Text the phone copied, not yet on this computer's clipboard (the page had no focus). */
+  let pendingClip = null;
+  let pendingShared = false;
+  /** Ctrl+V pressed, waiting for the browser's paste; its modifiers. */
+  let pasteTimer = 0;
+  let pasteMods = CTRL;
+  /** Files dropped on DeX, waiting their turn; the one going now ({file, n, xhr}). */
+  const uploads = [];
+  let uploading = null;
+  let putCount = 0;
+  /** Of the files sent since the queue was last empty: for the word at the end. */
+  let batch = null;
+  let toastTimer = 0;
+  let dropTimer = 0;
 
   // ---- The door: PIN, waiting, why not ----
 
@@ -249,8 +273,10 @@
         retries = 0;
         retryUntil = 0;
         enterStage();
+        clipOn = m.clip !== false;
         if (m.locked) showLock(null);
         else hideLock();
+        resumeUploads();
         break;
       case "lock":
         showLock(null);
@@ -277,6 +303,18 @@
         break;
       case "pong":
         lastPong = performance.now();
+        break;
+      case "clip":
+        toClipboard(m.s, !!m.shared);
+        break;
+      case "clipboard":
+        clipOn = !!m.on;
+        break;
+      case "file":
+        download(m.url, m.name, m.size);
+        break;
+      case "put":
+        putAnswer(m);
         break;
       default:
         break;
@@ -395,6 +433,11 @@
     $("lock").hidden = true;
     stage.hidden = true;
     hideNotice();
+    hideToast();
+    hideDrop();
+    stopUploads();
+    clearTimeout(pasteTimer);
+    pasteTimer = 0;
     closeDecoder();
     resetSound();
     soundComes = null;
@@ -410,6 +453,10 @@
     if (!lockedNow) {
       lockedNow = true;
       releaseAll(false);
+      hideToast();
+      hideDrop();
+      clearTimeout(pasteTimer);
+      pasteTimer = 0;
       // Nothing of DeX stays on the page, not even its last picture.
       closeDecoder();
       if (ctx) {
@@ -431,6 +478,7 @@
     code.value = "";
     needKey = true;
     canvas.focus();
+    resumeUploads();
   }
 
   code.addEventListener("input", () => {
@@ -751,6 +799,7 @@
     e.preventDefault();
     canvas.focus();
     wakeSound();
+    flushClip();
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch (err) {
@@ -825,12 +874,22 @@
   window.addEventListener("keydown", (e) => {
     if (!inside || lockedNow || e.isComposing || e.keyCode === 229) return;
     wakeSound();
+    flushClip();
     if (e.code === "F11") {
       e.preventDefault();
       if (!e.repeat) toggleFullScreen();
       return;
     }
     const altGr = e.getModifierState && e.getModifierState("AltGraph");
+    if (e.code === "KeyV" && e.ctrlKey && !e.altKey && !e.metaKey && !altGr && !e.repeat && pendingClip === null) {
+      // Ctrl+V: neither sent nor stopped yet, so that the browser pastes this computer's
+      // clipboard (see "paste"); DeX gets the key after it. With the phone's text not here
+      // yet, DeX pastes that instead, as a plain key.
+      clearTimeout(pasteTimer);
+      pasteMods = mods(e);
+      pasteTimer = setTimeout(pasteKey, PASTE_WAIT_MS);
+      return;
+    }
     const printable = Array.from(e.key).length === 1;
     if (printable && ((!e.ctrlKey && !e.altKey && !e.metaKey) || altGr)) {
       // A character, in the computer's own layout (Hebrew too): DeX types the same character.
@@ -862,6 +921,284 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) releaseAll(true);
   });
+
+  // ---- The clipboard ----
+
+  /** Text copied on the phone (or shared from it): on this computer's clipboard, now or at the next click or key. */
+  function toClipboard(text, shared) {
+    if (typeof text !== "string" || !text || !inside || lockedNow) return;
+    pendingClip = text;
+    pendingShared = shared;
+    flushClip();
+  }
+
+  /** Browsers let a page write the clipboard only while it has the focus, some only right after a click or key. */
+  function flushClip() {
+    const text = pendingClip;
+    if (text === null) return;
+    const shared = pendingShared;
+    const done = () => {
+      if (pendingClip !== text) return;
+      pendingClip = null;
+      if (shared) showToast("The text from the phone is on this computer's clipboard.");
+    };
+    const byCommand = () => {
+      if (copyByCommand(text)) done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, byCommand);
+    else byCommand();
+  }
+
+  /** The old way, for a browser that refuses the new one: a copy of nothing, with {@code text} put in. */
+  function copyByCommand(text) {
+    let copied = false;
+    const onCopy = (e) => {
+      e.clipboardData.setData("text/plain", text);
+      e.preventDefault();
+      copied = true;
+    };
+    document.addEventListener("copy", onCopy, true);
+    try {
+      document.execCommand("copy");
+    } catch (err) {
+      // not allowed now
+    }
+    document.removeEventListener("copy", onCopy, true);
+    return copied;
+  }
+
+  window.addEventListener("focus", flushClip);
+
+  /** Ctrl+V on DeX: this computer's text goes on the phone's clipboard first, its files to Download/F-Dex. */
+  document.addEventListener("paste", (e) => {
+    if (!pasteTimer) return;  // not Ctrl+V on DeX: the lock code, say
+    e.preventDefault();
+    clearTimeout(pasteTimer);
+    pasteTimer = 0;
+    const data = e.clipboardData;
+    const text = data ? data.getData("text/plain") : "";
+    if (!text) {
+      // Files copied in Explorer: saved on the phone, nothing pasted. (An Office copy has a
+      // picture of the text too: that one pastes as text.)
+      const got = filesOf(data);
+      if (got.files.length || got.folders) {
+        upload(got.files, got.folders);
+        return;
+      }
+    } else if (clipOn) {
+      if (text.length <= MAX_CLIP) send({ t: "clip", s: text });
+      else showToast("The text copied is too long to paste in DeX. The phone's own clipboard pastes instead.");
+    }
+    pasteKey();
+  }, true);
+
+  /** The Ctrl+V held back for the browser's paste. */
+  function pasteKey() {
+    clearTimeout(pasteTimer);
+    pasteTimer = 0;
+    if (!inside || lockedNow) return;
+    send({ t: "key", c: "KeyV", d: true, m: pasteMods });
+    send({ t: "key", c: "KeyV", d: false, m: pasteMods });
+  }
+
+  // ---- Files ----
+
+  /** A file the phone shares: the browser downloads it at once. */
+  function download(url, name, size) {
+    if (typeof url !== "string" || !/^\/f\/[0-9a-f]{32}$/.test(url) || !inside || lockedNow) return;
+    if (typeof name !== "string" || !name) name = "file";
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast("Downloading " + name + sizeText(size) + " from the phone.");
+  }
+
+  /** The files in a drop or a paste, and how many folders (which cannot go). Only during the event. */
+  function filesOf(data) {
+    const got = { files: [], folders: 0 };
+    if (!data) return got;
+    const items = Array.from(data.items || []).filter((i) => i.kind === "file");
+    if (!items.length) {
+      got.files = Array.from(data.files || []);
+      return got;
+    }
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      if (entry && entry.isDirectory) {
+        got.folders++;
+        continue;
+      }
+      const f = item.getAsFile();
+      if (f) got.files.push(f);
+    }
+    return got;
+  }
+
+  /** Sends {@code files} to the phone, one at a time: each asks the phone for a place, then goes there. */
+  function upload(files, folders) {
+    if (!uploading && !uploads.length) batch = { saved: 0, failed: 0, full: false, folders: 0, last: "", lastFailed: "" };
+    batch.folders += folders;
+    for (const file of files) uploads.push({ file, n: ++putCount, xhr: null });
+    if (!uploading && !uploads.length) batchDone();
+    else nextUpload();
+  }
+
+  function nextUpload() {
+    if (uploading || !uploads.length || !inside || lockedNow || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const u = uploads.shift();
+    uploading = u;
+    send({ t: "put", n: u.n, name: u.file.name, size: u.file.size, type: u.file.type || "" });
+    uploadProgress(0);
+  }
+
+  /** The phone's answer to "put": where to upload, or why not. */
+  function putAnswer(m) {
+    const u = uploading;
+    if (!u || u.n !== m.n || u.xhr) return;
+    if (typeof m.url !== "string" || !/^\/u\/[0-9a-f]{32}$/.test(m.url)) {
+      uploaded(u, false, m.error === "full");
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    u.xhr = xhr;
+    xhr.open("POST", m.url);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => {
+      if (uploading === u && e.lengthComputable && e.total > 0) uploadProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => uploaded(u, xhr.status === 200, false);
+    xhr.onerror = xhr.ontimeout = () => uploaded(u, false, false);
+    xhr.send(u.file);
+  }
+
+  function uploaded(u, ok, full) {
+    if (uploading !== u) return;
+    uploading = null;
+    if (ok) {
+      batch.saved++;
+      batch.last = u.file.name;
+    } else {
+      batch.failed++;
+      batch.full = batch.full || full;
+      batch.lastFailed = u.file.name;
+    }
+    if (uploads.length) nextUpload();
+    else batchDone();
+  }
+
+  function uploadProgress(p) {
+    const u = uploading;
+    if (!u) return;
+    const more = uploads.length ? " (" + uploads.length + " more)" : "";
+    showToast("Sending " + u.file.name + " to the phone" + more + "…", p);
+  }
+
+  function batchDone() {
+    const b = batch;
+    if (!b) return;
+    const said = [];
+    if (b.saved === 1) said.push(b.last + " is on the phone, in Download/F-Dex.");
+    else if (b.saved > 1) said.push(b.saved + " files are on the phone, in Download/F-Dex.");
+    if (b.failed) {
+      said.push((b.failed === 1 ? b.lastFailed : b.failed + " files") + " did not reach the phone"
+        + (b.full ? ": there is no room on it." : "."));
+    }
+    if (b.folders) said.push("Folders cannot go to the phone, only files.");
+    showToast(said.join(" "));
+  }
+
+  /** The connection is back, or DeX unlocked: a file that was about to go asks again. */
+  function resumeUploads() {
+    const u = uploading;
+    if (u && !u.xhr) {
+      uploading = null;
+      uploads.unshift(u);
+    }
+    nextUpload();
+  }
+
+  function stopUploads() {
+    uploads.length = 0;
+    const u = uploading;
+    uploading = null;
+    batch = null;
+    if (u && u.xhr) u.xhr.abort();
+  }
+
+  function sizeText(n) {
+    if (typeof n !== "number" || !(n >= 0)) return "";
+    const units = ["bytes", "KB", "MB", "GB"];
+    let v = n, i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i++;
+    }
+    return " (" + (i === 0 ? v : v < 10 ? v.toFixed(1) : Math.round(v)) + " " + units[i] + ")";
+  }
+
+  function carriesFiles(e) {
+    return !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  }
+
+  for (const type of ["dragenter", "dragover"]) {
+    window.addEventListener(type, (e) => {
+      if (!carriesFiles(e)) return;
+      // Never let the browser open a file in this tab: DeX would be gone.
+      e.preventDefault();
+      const can = inside && !lockedNow;
+      e.dataTransfer.dropEffect = can ? "copy" : "none";
+      if (can) showDrop();
+    });
+  }
+
+  window.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) hideDrop();  // out of the window, or given up
+  });
+
+  window.addEventListener("drop", (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    hideDrop();
+    if (!inside || lockedNow) return;
+    const got = filesOf(e.dataTransfer);
+    upload(got.files, got.folders);
+  });
+
+  function showDrop() {
+    $("drop").hidden = false;
+    // A drag stays over the window with dragover every few hundred ms.
+    clearTimeout(dropTimer);
+    dropTimer = setTimeout(hideDrop, 1000);
+  }
+
+  function hideDrop() {
+    clearTimeout(dropTimer);
+    dropTimer = 0;
+    $("drop").hidden = true;
+  }
+
+  /** A word at the bottom: with {@code progress} (0..1), a bar that stays until the next word. */
+  function showToast(text, progress) {
+    if (!inside || lockedNow) return;
+    const bar = $("toast-bar");
+    const going = typeof progress === "number";
+    $("toast-text").textContent = text;
+    bar.hidden = !going;
+    if (going) bar.value = progress;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = going ? 0 : setTimeout(hideToast, TOAST_MS);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastTimer = 0;
+    $("toast").hidden = true;
+  }
 
   // ---- Start ----
 

@@ -12,6 +12,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,8 @@ import javax.net.ssl.SSLContext;
  * PcGate) and the user's Allow on the phone; then, for this run of the server, it comes back
  * after a drop without either. One computer at a time. The server listens on a random port, a new
  * one on every start and once a day (see PcPort). It stops with Stop, and by itself once the phone
- * has been locked a long while with no one using DeX from the computer. Main thread.
+ * has been locked a long while with no one using DeX from the computer. While a computer shows
+ * DeX, the share sheet offers "Send to computer" (see PcSendActivity). Main thread.
  */
 final class PcController {
 
@@ -55,6 +57,8 @@ final class PcController {
     static final long IDLE_ON_MS = 30 * 60_000;
     /** The setting "Sound on the computer" (CastController's preferences): off leaves the sound on the phone. */
     static final String PREF_SOUND = "pc_sound";
+    /** The setting "Shared clipboard" (CastController's preferences): text copied on one side pastes on the other. */
+    static final String PREF_CLIP = "pc_clip";
     /** How often the addresses are looked at while waiting: Wi-Fi, a hotspot or a cable comes and goes. */
     private static final long ADDRESS_CHECK_MS = 3000;
     private static final String TAG = FdexDisplayService.TAG;
@@ -90,6 +94,20 @@ final class PcController {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
     private final SecureRandom random = new SecureRandom();
+    private final PcTransfers transfers = new PcTransfers(random);
+    private final PcServer.Hooks hooks = new PcServer.Hooks() {
+        @Override
+        public void serve(PcLink link) {
+            PcController.this.serve(link);
+        }
+
+        @Override
+        public String receive(PcTransfers.Ticket t, InputStream in, long length) {
+            return PcController.this.receive(t, in, length);
+        }
+    };
+    /** "Send to computer" is in the share sheet. */
+    private boolean sharing;
 
     private volatile State state = State.OFF;
     private PcGate gate;
@@ -122,6 +140,8 @@ final class PcController {
 
     private PcController(Context app) {
         this.app = app;
+        // Left on if the app was gone while a computer showed DeX.
+        PcSendActivity.offer(app, false);
     }
 
     State state() {
@@ -204,6 +224,52 @@ final class PcController {
         if (s != null) s.setSound(soundOn(app));
     }
 
+    /** True if text copied on the phone or the computer pastes on the other. */
+    static boolean clipOn(Context c) {
+        return CastController.prefs(c).getBoolean(PREF_CLIP, true);
+    }
+
+    /** The setting "Shared clipboard" changed: the computer showing DeX takes it at once. */
+    void clipChanged() {
+        PcSession s = session;
+        if (s != null) s.setClip(clipOn(app));
+    }
+
+    PcTransfers transfers() {
+        return transfers;
+    }
+
+    /** A file the phone shares with the computer. */
+    record Outgoing(String name, long size, String type, InputStream source) {
+    }
+
+    /** True while the computer showing DeX can take files: connected, and not locked. */
+    boolean canShare() {
+        PcSession s = session;
+        return s != null && s.connected() && !s.locked();
+    }
+
+    /**
+     * Shares {@code files} with the computer showing DeX: its browser downloads them at once.
+     * How many went, the first ones; the sources of the others are still the caller's.
+     */
+    int send(List<Outgoing> files) {
+        PcSession s = session;
+        int n = 0;
+        while (s != null && n < files.size()) {
+            Outgoing f = files.get(n);
+            if (!s.offer(f.name(), f.size(), f.type(), f.source())) break;
+            n++;
+        }
+        return n;
+    }
+
+    /** Shares text with the computer showing DeX: it goes on the computer's clipboard. */
+    boolean sendText(String text) {
+        PcSession s = session;
+        return s != null && s.offerText(text);
+    }
+
     /** True while the computer showing DeX is connected (not in a drop's grace time). */
     boolean connected() {
         return session != null && session.connected();
@@ -243,7 +309,7 @@ final class PcController {
         try {
             PcCert.Identity id = PcCert.load(new File(app.getFilesDir(), "pc"), random);
             SSLContext tls = PcCert.tls(id);
-            PcServer s = new PcServer(app, tls, this::serve);
+            PcServer s = new PcServer(app, tls, transfers, hooks);
             Log.i(TAG, "computer server certificate " + id.fingerprint());
             return s;
         } catch (IOException | java.security.GeneralSecurityException | RuntimeException e) {
@@ -259,6 +325,7 @@ final class PcController {
     void checkPort() {
         if (state == State.OFF || server == null || moving || asking != null) return;
         if (session != null && !session.connected()) return;  // it could not follow
+        if (transfers.running()) return;  // a file on its way would break off
         long now = SystemClock.elapsedRealtime();
         if (PcPort.moveNow(now - portSince, now - lastInput)) movePort();
     }
@@ -312,6 +379,7 @@ final class PcController {
         PcSession s = session;
         session = null;
         if (s != null) s.close("stopped");
+        transfers.cancelAll();
         if (server != null) server.close();
         server = null;
         if (gate != null) gate.forgetAll();
@@ -391,6 +459,19 @@ final class PcController {
     }
 
     // ---- the connection's thread ----
+
+    /** A file dropped on DeX in the computer's browser, saved in Download/F-Dex; the name it got, or null. */
+    private String receive(PcTransfers.Ticket t, InputStream in, long length) {
+        try {
+            PcInbox.Saved saved = PcInbox.save(app, t, in, length);
+            Log.i(TAG, "computer " + t.address + ": saved a file of " + length + " bytes");
+            PcInbox.notify(app, saved);
+            return saved.name();
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "computer " + t.address + ": file not saved: " + e);
+            return null;
+        }
+    }
 
     /** A page's WebSocket: its hello, then its messages until it closes. */
     private void serve(PcLink link) {
@@ -548,6 +629,10 @@ final class PcController {
         state = s;
         main.removeCallbacks(addressCheck);
         if (s == State.WAITING) main.postDelayed(addressCheck, ADDRESS_CHECK_MS);
+        if (sharing != (s == State.ON)) {
+            sharing = s == State.ON;
+            PcSendActivity.offer(app, sharing);
+        }
         notifyListeners();
     }
 

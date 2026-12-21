@@ -135,7 +135,8 @@ final class PcHttp {
         h.put("Cache-Control", "no-store");
         h.put("X-Content-Type-Options", "nosniff");
         h.put("X-Frame-Options", "DENY");
-        h.put("Referrer-Policy", "no-referrer");
+        // Not no-referrer: then a POST from the page itself (an upload) says Origin: null.
+        h.put("Referrer-Policy", "same-origin");
         h.put("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                 + "connect-src 'self' wss://" + host + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         return h;

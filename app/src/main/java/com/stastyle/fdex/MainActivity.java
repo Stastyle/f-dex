@@ -198,6 +198,13 @@ public final class MainActivity extends Activity
             PcController.get(this).soundChanged();
         });
         findViewById(R.id.pc_sound_row).setOnClickListener(v -> pcSound.toggle());
+        Switch pcClip = findViewById(R.id.pc_clip);
+        pcClip.setChecked(PcController.clipOn(this));
+        pcClip.setOnCheckedChangeListener((b, on) -> {
+            castPrefs.edit().putBoolean(PcController.PREF_CLIP, on).apply();
+            PcController.get(this).clipChanged();
+        });
+        findViewById(R.id.pc_clip_row).setOnClickListener(v -> pcClip.toggle());
         findViewById(R.id.pc_lock_row).setOnClickListener(v -> editLockCode());
         setUpLockAfter();
         showLockSetting();

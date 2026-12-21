@@ -635,6 +635,45 @@
 
             <View style="@style/FDex.Divider" />
 
+            <!-- The clipboard shared with a computer. -->
+            <LinearLayout
+                android:id="@+id/pc_clip_row"
+                style="@style/FDex.Row">
+
+                <ImageView
+                    style="@style/FDex.RowIcon"
+                    android:src="@drawable/ic_clipboard" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_clip_title" />
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pc_clip_text"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/pc_clip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:contentDescription="@string/pc_clip_title" />
+            </LinearLayout>
+
+            <View style="@style/FDex.Divider" />
+
             <!-- The lock code of DeX on a computer: a dialog. -->
             <LinearLayout
                 android:id="@+id/pc_lock_row"

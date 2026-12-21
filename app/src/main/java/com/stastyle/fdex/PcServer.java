@@ -9,6 +9,8 @@ import android.system.OsConstants;
 import android.system.StructPollfd;
 import android.util.Log;
 
+import org.json.JSONObject;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -33,16 +35,19 @@ import javax.net.ssl.SSLSocket;
 
 /**
  * The phone's small web server for DeX on a computer: HTTPS with the phone's own certificate
- * (see PcCert) on a random five-digit port (see PcPort), serving the page's three files and its
- * WebSocket. Only computers on the phone's local network get an answer; plain HTTP to the same port
+ * (see PcCert) on a random five-digit port (see PcPort), serving the page's three files, its
+ * WebSocket, and the files going between the phone and the computer (see PcTransfers). Only computers on the phone's local network get an answer; plain HTTP to the same port
  * gets sent on to HTTPS, so typing the address without "https://" works too. One thread per
  * connection.
  */
 final class PcServer {
 
-    /** A page opened its WebSocket; runs on the connection's thread for as long as the socket lives. */
     interface Hooks {
+        /** A page opened its WebSocket; runs on the connection's thread for as long as the socket lives. */
         void serve(PcLink link);
+
+        /** Saves the {@code length} bytes of an upload from {@code in}; the name saved as, or null. */
+        String receive(PcTransfers.Ticket t, InputStream in, long length);
     }
 
     /** Random ports tried before giving up. */
@@ -61,6 +66,7 @@ final class PcServer {
     private static final String TAG = FdexDisplayService.TAG;
 
     private final SSLContext tls;
+    private final PcTransfers transfers;
     private final Hooks hooks;
     private final Map<String, byte[]> files = new HashMap<>();
     private final ServerSocket server;
@@ -69,8 +75,9 @@ final class PcServer {
     private volatile boolean closed;
 
     /** Binds a free random port; {@link #start} then takes connections. */
-    PcServer(Context app, SSLContext tls, Hooks hooks) throws IOException {
+    PcServer(Context app, SSLContext tls, PcTransfers transfers, Hooks hooks) throws IOException {
         this.tls = tls;
+        this.transfers = transfers;
         this.hooks = hooks;
         for (String name : FILES) {
             try (InputStream in = app.getAssets().open("pc/" + name)) {
@@ -190,14 +197,24 @@ final class PcServer {
             PcHttp.Request r = PcHttp.read(in);
             if (r == null) return;
             String host = PcHttp.host(r);
-            String length = r.header("content-length");
-            if (host == null || r.header("transfer-encoding") != null || (length != null && !"0".equals(length))) {
-                error(out, 400, "Bad Request");
-                return;
-            }
             String path = r.path();
             int q = path.indexOf('?');
             if (q >= 0) path = path.substring(0, q);
+            boolean upload = "POST".equals(r.method()) && path.startsWith("/u/");
+            String length = r.header("content-length");
+            if (host == null || r.header("transfer-encoding") != null
+                    || (!upload && length != null && !"0".equals(length))) {
+                error(out, 400, "Bad Request");
+                return;
+            }
+            if (upload) {
+                upload(r, in, out, address, path.substring(3));
+                return;
+            }
+            if (path.startsWith("/f/") && "GET".equals(r.method())) {
+                download(out, address, path.substring(3));
+                return;
+            }
             if ("/ws".equals(path)) {
                 if (!PcHttp.isUpgrade(r) || !PcHttp.sameOrigin(r)) {
                     error(out, 403, "Forbidden");
@@ -227,6 +244,74 @@ final class PcServer {
             out.flush();
             if (!r.keepAlive()) return;
         }
+    }
+
+    /** Sends a file shared from the phone, by its ticket; the connection then closes. */
+    private void download(OutputStream out, String address, String id) throws IOException {
+        PcTransfers.Ticket t = PcTransfers.isId(id)
+                ? transfers.take(id, address, false, SystemClock.elapsedRealtime()) : null;
+        if (t == null) {
+            error(out, 404, "Not Found");
+            return;
+        }
+        long sent = 0;
+        try {
+            Map<String, String> h = new LinkedHashMap<>();
+            h.put("Content-Type", t.type);
+            h.put("Content-Disposition", PcTransfers.attachment(t.name));
+            h.put("Cache-Control", "no-store");
+            h.put("X-Content-Type-Options", "nosniff");
+            h.put("Content-Security-Policy", "default-src 'none'; sandbox");
+            if (t.size >= 0) h.put("Content-Length", Long.toString(t.size));
+            h.put("Connection", "close");
+            out.write(PcHttp.response(200, "OK", h, null));
+            byte[] b = new byte[64 * 1024];
+            long left = t.size >= 0 ? t.size : Long.MAX_VALUE;
+            while (left > 0 && !t.cancelled) {
+                int n = t.source.read(b, 0, (int) Math.min(b.length, left));
+                if (n < 0) break;
+                out.write(b, 0, n);
+                left -= n;
+                sent += n;
+            }
+            out.flush();
+        } finally {
+            transfers.done(t);
+            Log.i(TAG, "computer " + address + " downloaded " + sent + " of " + t.size + " bytes");
+        }
+    }
+
+    /** Takes a file dropped on DeX in the page, by its ticket; the connection then closes. */
+    private void upload(PcHttp.Request r, InputStream in, OutputStream out, String address, String id)
+            throws IOException {
+        if (!PcHttp.sameOrigin(r)) {
+            error(out, 403, "Forbidden");
+            return;
+        }
+        PcTransfers.Ticket t = PcTransfers.isId(id)
+                ? transfers.take(id, address, true, SystemClock.elapsedRealtime()) : null;
+        if (t == null) {
+            error(out, 404, "Not Found");
+            return;
+        }
+        String saved = null;
+        try {
+            if (Long.toString(t.size).equals(r.header("content-length"))) saved = hooks.receive(t, in, t.size);
+        } finally {
+            transfers.done(t);
+        }
+        if (saved == null) {
+            error(out, 500, "Not Saved");
+            return;
+        }
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("Content-Type", "application/json");
+        h.put("Cache-Control", "no-store");
+        h.put("X-Content-Type-Options", "nosniff");
+        h.put("Connection", "close");
+        String body = "{\"name\":" + JSONObject.quote(saved) + "}";
+        out.write(PcHttp.response(200, "OK", h, body.getBytes(StandardCharsets.UTF_8)));
+        out.flush();
     }
 
     private static void error(OutputStream out, int status, String reason) throws IOException {

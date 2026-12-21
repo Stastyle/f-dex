@@ -2,6 +2,7 @@ package com.stastyle.fdex;
 
 import android.os.ParcelFileDescriptor;
 import android.view.KeyEvent;
+import com.stastyle.fdex.IFdexClip;
 import com.stastyle.fdex.IFdexTouch;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -100,4 +101,18 @@ interface IFdexDisplay {
      * computer plays it in the phone's place, and the phone is silent until the pipe closes.
      */
     ParcelFileDescriptor soundCapture(int rate, boolean onPhoneToo) = 21;
+
+    /**
+     * Puts plain text on the phone's clipboard, without the copy overlay; false if it could not.
+     */
+    boolean setClipText(String text) = 22;
+
+    /**
+     * Tells {@code to} the text the phone copies from now on, until {@link #clipOff} or another
+     * call; never a sensitive clip, such as a password. False if the clipboard cannot be watched.
+     */
+    boolean clipOn(IFdexClip to) = 23;
+
+    /** Stops telling what the phone copies. */
+    oneway void clipOff() = 24;
 }
