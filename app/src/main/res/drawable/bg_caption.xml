@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small label on a session fact: Your setting, Measured now or Fixed. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/secondary_fill" />
+    <corners android:radius="10dp" />
+</shape>

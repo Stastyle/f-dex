@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop size: a drawing of the desktop at that size, the four sizes, and what they change. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <com.stastyle.fdex.DesktopArt
+        android:id="@+id/density_art"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        style="@style/FDex.Text.Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="@string/home_caption" />
+
+    <TextView
+        style="@style/FDex.Text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:accessibilityHeading="true"
+        android:fontFamily="sans-serif-medium"
+        android:text="@string/density_title" />
+
+    <!-- Not saved by the view: two of these blocks share the ids; the level is read from preferences. -->
+    <RadioGroup
+        android:id="@+id/density"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/seg_track"
+        android:contentDescription="@string/density_title"
+        android:orientation="horizontal"
+        android:padding="3dp"
+        android:saveEnabled="false">
+
+        <RadioButton
+            android:id="@+id/density_tiny"
+            style="@style/FDex.Segment"
+            android:saveEnabled="false"
+            android:text="@string/density_tiny" />
+
+        <RadioButton
+            android:id="@+id/density_small"
+            style="@style/FDex.Segment"
+            android:saveEnabled="false"
+            android:text="@string/density_small" />
+
+        <RadioButton
+            android:id="@+id/density_normal"
+            style="@style/FDex.Segment"
+            android:saveEnabled="false"
+            android:text="@string/density_normal" />
+
+        <RadioButton
+            android:id="@+id/density_large"
+            style="@style/FDex.Segment"
+            android:saveEnabled="false"
+            android:text="@string/density_large" />
+    </RadioGroup>
+
+    <TextView
+        style="@style/FDex.Text.Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/density_hint" />
+</LinearLayout>

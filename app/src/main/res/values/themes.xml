@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- No action bar: each screen draws its own header. Edge to edge, with light or dark bar icons. -->
-    <style name="Theme.FDex" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <!-- No action bar: each screen draws its own header. Always dark, edge to edge. -->
+    <style name="Theme.FDex" parent="@android:style/Theme.DeviceDefault">
         <item name="android:colorAccent">@color/primary</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>

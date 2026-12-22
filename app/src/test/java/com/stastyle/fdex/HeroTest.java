@@ -38,24 +38,33 @@ public class HeroTest {
     }
 
     @Test
-    public void idleOffersBothScreens() {
-        assertEquals(Hero.Action.OPEN_DEX, Hero.primary(Hero.Mode.IDLE));
-        assertEquals(Hero.Action.CAST, Hero.secondary(Hero.Mode.IDLE));
-        assertEquals(Hero.Action.CHOOSE_TV, Hero.link(Hero.Mode.IDLE));
+    public void idleHasNoSessionButtons() {
+        assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.IDLE));
+        assertEquals(Hero.Action.NONE, Hero.secondary(Hero.Mode.IDLE));
+        assertEquals(Hero.Action.NONE, Hero.third(Hero.Mode.IDLE));
+        assertEquals(Hero.Action.NONE, Hero.end(Hero.Mode.IDLE));
+        assertNull(Hero.place(Hero.Mode.IDLE));
+        assertFalse(Hero.connected(Hero.Mode.IDLE));
     }
 
     @Test
-    public void dexOnThePhoneCanReturnStopOrMove() {
+    public void dexOnThePhoneCanReturnMoveOrEnd() {
         assertEquals(Hero.Action.OPEN_DEX, Hero.primary(Hero.Mode.DEX_ON_PHONE));
-        assertEquals(Hero.Action.STOP_DEX, Hero.secondary(Hero.Mode.DEX_ON_PHONE));
-        assertEquals(Hero.Action.CAST, Hero.link(Hero.Mode.DEX_ON_PHONE));
+        assertEquals(Hero.Action.CAST, Hero.secondary(Hero.Mode.DEX_ON_PHONE));
+        assertEquals(Hero.Action.PC_START, Hero.third(Hero.Mode.DEX_ON_PHONE));
+        assertEquals(Hero.Action.STOP_DEX, Hero.end(Hero.Mode.DEX_ON_PHONE));
+        assertEquals(Hero.Place.PHONE, Hero.place(Hero.Mode.DEX_ON_PHONE));
+        assertTrue(Hero.connected(Hero.Mode.DEX_ON_PHONE));
     }
 
     @Test
-    public void startingDexCanOnlyBeStopped() {
+    public void startingDexCanOnlyBeCancelled() {
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.DEX_STARTING));
-        assertEquals(Hero.Action.STOP_DEX, Hero.secondary(Hero.Mode.DEX_STARTING));
-        assertEquals(Hero.Action.NONE, Hero.link(Hero.Mode.DEX_STARTING));
+        assertEquals(Hero.Action.NONE, Hero.secondary(Hero.Mode.DEX_STARTING));
+        assertEquals(Hero.Action.NONE, Hero.third(Hero.Mode.DEX_STARTING));
+        assertEquals(Hero.Action.STOP_DEX, Hero.end(Hero.Mode.DEX_STARTING));
+        assertEquals(Hero.Place.PHONE, Hero.place(Hero.Mode.DEX_STARTING));
+        assertFalse(Hero.connected(Hero.Mode.DEX_STARTING));
     }
 
     @Test
@@ -64,10 +73,45 @@ public class HeroTest {
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.MIRRORING));
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.CONNECTING));
         for (Hero.Mode m : new Hero.Mode[]{Hero.Mode.CONNECTING, Hero.Mode.DEX_ON_TV, Hero.Mode.MIRRORING}) {
-            assertEquals(Hero.Action.STOP_CAST, Hero.secondary(m));
-            assertEquals(Hero.Action.NONE, Hero.link(m));
+            assertEquals(Hero.Action.NONE, Hero.secondary(m));
+            assertEquals(Hero.Action.NONE, Hero.third(m));
+            assertEquals(Hero.Action.STOP_CAST, Hero.end(m));
+            assertEquals(Hero.Place.TV, Hero.place(m));
             assertTrue(Hero.casting(m));
         }
+    }
+
+    @Test
+    public void connectingIsNotConnected() {
+        assertFalse(Hero.connected(Hero.Mode.CONNECTING));
+        assertTrue(Hero.connected(Hero.Mode.DEX_ON_TV));
+        assertTrue(Hero.connected(Hero.Mode.MIRRORING));
+        assertFalse(Hero.connected(Hero.Mode.PC_WAITING));
+        assertFalse(Hero.connected(Hero.Mode.PC_ASKING));
+        assertTrue(Hero.connected(Hero.Mode.DEX_ON_PC));
+        assertTrue(Hero.connected(Hero.Mode.DEX_ON_CAR));
+    }
+
+    @Test
+    public void everySessionCanBeEnded() {
+        for (Hero.Mode m : Hero.Mode.values()) {
+            if (m == Hero.Mode.IDLE) continue;
+            assertTrue(m.name(), Hero.end(m) != Hero.Action.NONE);
+            assertTrue(m.name(), Hero.place(m) != null);
+        }
+    }
+
+    @Test
+    public void lostConnectionsAreDisconnections() {
+        assertTrue(Hero.disconnected(CastController.ENDED_BY_TV));
+        assertTrue(Hero.disconnected(CastController.CONNECTION_LOST + ": reset"));
+        assertTrue(Hero.disconnected(CastController.DEX_ENDED));
+        assertTrue(Hero.disconnected(PcController.IDLE));
+        assertFalse(Hero.disconnected(CastController.CONNECT_FAILED + ": timeout"));
+        assertFalse(Hero.disconnected(CastController.REJECTED));
+        assertFalse(Hero.disconnected(PcController.SERVER_FAILED));
+        assertFalse(Hero.disconnected(ShizukuLink.UNAVAILABLE));
+        assertFalse(Hero.disconnected(null));
     }
 
     @Test
@@ -80,45 +124,43 @@ public class HeroTest {
     }
 
     @Test
-    public void aComputerIsOfferedWhereDexCanGoToIt() {
-        assertEquals(Hero.Action.PC_START, Hero.third(Hero.Mode.IDLE));
-        assertEquals(Hero.Action.PC_START, Hero.third(Hero.Mode.DEX_ON_PHONE));
-        for (Hero.Mode m : new Hero.Mode[]{Hero.Mode.DEX_STARTING, Hero.Mode.CONNECTING, Hero.Mode.DEX_ON_TV,
-                Hero.Mode.MIRRORING, Hero.Mode.PC_WAITING, Hero.Mode.DEX_ON_PC}) {
-            assertEquals(Hero.Action.NONE, Hero.third(m));
+    public void aComputerIsOfferedOnlyToMoveDexFromThePhone() {
+        for (Hero.Mode m : Hero.Mode.values()) {
+            assertEquals(m.name(), m == Hero.Mode.DEX_ON_PHONE ? Hero.Action.PC_START : Hero.Action.NONE, Hero.third(m));
         }
     }
 
     @Test
     public void theServerCanAlwaysBeStopped() {
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.PC_WAITING));
-        assertEquals(Hero.Action.STOP_PC, Hero.secondary(Hero.Mode.PC_WAITING));
+        assertEquals(Hero.Action.NONE, Hero.secondary(Hero.Mode.PC_WAITING));
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.DEX_ON_PC));
-        assertEquals(Hero.Action.STOP_PC, Hero.secondary(Hero.Mode.DEX_ON_PC));
+        assertEquals(Hero.Action.NONE, Hero.secondary(Hero.Mode.DEX_ON_PC));
         for (Hero.Mode m : new Hero.Mode[]{Hero.Mode.PC_WAITING, Hero.Mode.PC_ASKING, Hero.Mode.DEX_ON_PC}) {
-            assertEquals(Hero.Action.NONE, Hero.link(m));
+            assertEquals(Hero.Action.STOP_PC, Hero.end(m));
+            assertEquals(Hero.Place.PC, Hero.place(m));
             assertTrue(Hero.pc(m));
             assertFalse(Hero.casting(m));
         }
     }
 
     @Test
-    public void aComputerAskingIsAnsweredOnTheCard() {
+    public void aComputerAskingIsAnswered() {
         assertEquals(Hero.Action.PC_ALLOW, Hero.primary(Hero.Mode.PC_ASKING));
         assertEquals(Hero.Action.PC_DENY, Hero.secondary(Hero.Mode.PC_ASKING));
-        assertEquals(Hero.Action.STOP_PC, Hero.third(Hero.Mode.PC_ASKING));
+        assertEquals(Hero.Action.NONE, Hero.third(Hero.Mode.PC_ASKING));
     }
 
     @Test
-    public void dexInTheCarCanBeStopped() {
+    public void dexInTheCarCanBeEnded() {
         assertEquals(Hero.Mode.DEX_ON_CAR, Hero.mode(DexController.State.ON, DexController.Where.CAR,
                 CastController.State.OFF, PcController.State.OFF, false));
         assertEquals(Hero.Mode.DEX_STARTING, Hero.mode(DexController.State.CONNECTING, DexController.Where.CAR,
                 CastController.State.OFF, PcController.State.OFF, false));
         assertEquals(Hero.Action.NONE, Hero.primary(Hero.Mode.DEX_ON_CAR));
-        assertEquals(Hero.Action.STOP_DEX, Hero.secondary(Hero.Mode.DEX_ON_CAR));
-        assertEquals(Hero.Action.NONE, Hero.third(Hero.Mode.DEX_ON_CAR));
-        assertEquals(Hero.Action.NONE, Hero.link(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Action.NONE, Hero.secondary(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Action.STOP_DEX, Hero.end(Hero.Mode.DEX_ON_CAR));
+        assertEquals(Hero.Place.OTHER, Hero.place(Hero.Mode.DEX_ON_CAR));
         assertFalse(Hero.casting(Hero.Mode.DEX_ON_CAR));
         assertFalse(Hero.pc(Hero.Mode.DEX_ON_CAR));
     }

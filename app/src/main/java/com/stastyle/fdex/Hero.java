@@ -3,8 +3,9 @@ package com.stastyle.fdex;
 import java.util.regex.Pattern;
 
 /**
- * What the main screen's top card shows for the states of DeX, casting, DeX on a computer and in the car:
- * one mode, and the action of each of its buttons. Pure, so the mapping is unit-tested.
+ * What the main screen shows for the states of DeX, casting, DeX on a computer and in the car:
+ * one mode, where it runs, and the action of each of the session's buttons. Pure, so the mapping
+ * is unit-tested.
  */
 final class Hero {
 
@@ -31,14 +32,20 @@ final class Hero {
         DEX_ON_CAR,
     }
 
+    /** The places DeX runs, as the main screen lists them; OTHER is Android Auto. */
+    enum Place {
+        PHONE,
+        TV,
+        PC,
+        OTHER,
+    }
+
     enum Action {
         NONE,
         /** DeX on the phone's screen (DexActivity). */
         OPEN_DEX,
         /** Cast to the last Chromecast, or find one. */
         CAST,
-        /** Find the Chromecasts and pick one. */
-        CHOOSE_TV,
         STOP_DEX,
         TOUCHPAD,
         STOP_CAST,
@@ -86,11 +93,9 @@ final class Hero {
         }
     }
 
-    /** The big filled button. */
+    /** The session's big filled button. */
     static Action primary(Mode m) {
         switch (m) {
-            case IDLE:
-                return Action.OPEN_DEX;
             case DEX_ON_PHONE:
                 return Action.OPEN_DEX;  // back to the desktop
             case DEX_ON_TV:
@@ -105,45 +110,83 @@ final class Hero {
     /** The button under it. */
     static Action secondary(Mode m) {
         switch (m) {
-            case IDLE:
-                return Action.CAST;
+            case DEX_ON_PHONE:
+                return Action.CAST;  // moves the running desktop to the TV
+            case PC_ASKING:
+                return Action.PC_DENY;
+            default:
+                return Action.NONE;
+        }
+    }
+
+    /** The button under that one. */
+    static Action third(Mode m) {
+        return m == Mode.DEX_ON_PHONE ? Action.PC_START : Action.NONE;  // moves it to the computer
+    }
+
+    /** The red button at the bottom: Cancel while it connects, End session once it is connected. */
+    static Action end(Mode m) {
+        switch (m) {
             case DEX_STARTING:
             case DEX_ON_PHONE:
             case DEX_ON_CAR:
                 return Action.STOP_DEX;
-            case PC_ASKING:
-                return Action.PC_DENY;
+            case CONNECTING:
+            case DEX_ON_TV:
+            case MIRRORING:
+                return Action.STOP_CAST;
             case PC_WAITING:
+            case PC_ASKING:
             case DEX_ON_PC:
                 return Action.STOP_PC;
             default:
-                return Action.STOP_CAST;
-        }
-    }
-
-    /** The outlined button under that one. */
-    static Action third(Mode m) {
-        switch (m) {
-            case IDLE:
-            case DEX_ON_PHONE:  // moves the running desktop to the computer
-                return Action.PC_START;
-            case PC_ASKING:
-                return Action.STOP_PC;
-            default:
                 return Action.NONE;
         }
     }
 
-    /** The text link at the bottom. */
-    static Action link(Mode m) {
+    /** The other end confirmed: DeX shows there. Until then the session is only connecting. */
+    static boolean connected(Mode m) {
         switch (m) {
-            case IDLE:
-                return Action.CHOOSE_TV;
             case DEX_ON_PHONE:
-                return Action.CAST;  // moves the running desktop to the TV
+            case DEX_ON_TV:
+            case MIRRORING:
+            case DEX_ON_PC:
+            case DEX_ON_CAR:
+                return true;
             default:
-                return Action.NONE;
+                return false;
         }
+    }
+
+    /** Where the session runs; null with none. */
+    static Place place(Mode m) {
+        switch (m) {
+            case DEX_STARTING:
+            case DEX_ON_PHONE:
+                return Place.PHONE;
+            case CONNECTING:
+            case DEX_ON_TV:
+            case MIRRORING:
+                return Place.TV;
+            case PC_WAITING:
+            case PC_ASKING:
+            case DEX_ON_PC:
+                return Place.PC;
+            case DEX_ON_CAR:
+                return Place.OTHER;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Whether a failure reason (a controller's {@code lastError()}) ended a session that was
+     * connected, so the way back is to reconnect; else it never connected, and it is to try again.
+     */
+    static boolean disconnected(String reason) {
+        if (reason == null) return false;
+        return reason.startsWith(CastController.ENDED_BY_TV) || reason.startsWith(CastController.CONNECTION_LOST)
+                || reason.startsWith(CastController.DEX_ENDED) || reason.equals(PcController.IDLE);
     }
 
     /** The server for a computer runs, with a computer or waiting for one. */

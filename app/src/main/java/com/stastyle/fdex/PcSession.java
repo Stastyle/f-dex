@@ -91,8 +91,8 @@ final class PcSession {
     private final AtomicLong longestFrameGapNs = new AtomicLong();
     /** The desktop's size the page's pointer positions refer to. */
     private volatile PcView.Fit live;
-    /** The phone's sound on its way to the page; null while it is not. */
-    private AudioCapture sound;
+    /** The phone's sound on its way to the page; null while it is not. Read by the main thread too. */
+    private volatile AudioCapture sound;
     /** The page's browser can play the sound; set on the main thread. */
     private volatile boolean pagePlays;
     /** The setting "Sound on the computer"; set on the main thread. */
@@ -207,6 +207,11 @@ final class PcSession {
 
     String token() {
         return token;
+    }
+
+    /** True while the phone's sound goes to the page. */
+    boolean soundPlaying() {
+        return sound != null;
     }
 
     boolean connected() {

@@ -1,919 +1,966 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+    The main screen. Folded: one column at a time, home, a page or the session. Open: two panes,
+    the places to run DeX (or the session) on the left and the one chosen on the right.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg"
     android:fitsSystemWindows="true"
-    android:clipToPadding="false">
+    android:orientation="vertical">
+
+    <!-- Header: back on a page, the name or the page's, and settings. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
+
+        <ImageButton
+            android:id="@+id/back"
+            style="@style/FDex.IconButton"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/logo"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginStart="10dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_logo"
+            android:tint="@color/primary" />
+
+        <TextView
+            android:id="@+id/header_title"
+            style="@style/FDex.Text.Title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="@string/app_name"
+            android:textSize="20sp" />
+
+        <ImageButton
+            android:id="@+id/settings"
+            style="@style/FDex.IconButton"
+            android:contentDescription="@string/settings_title"
+            android:src="@drawable/ic_settings" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="24dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
 
-        <!-- Header. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="4dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="16dp">
-
-            <ImageView
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:importantForAccessibility="no"
-                android:src="@mipmap/ic_launcher" />
+        <!-- Home: where to run DeX. -->
+        <ScrollView
+            android:id="@+id/home_scroll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="4"
+            android:clipToPadding="false">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="24dp">
+
+                <!-- A newer F-Dex on GitHub, until it is installed or put off. -->
+                <LinearLayout
+                    android:id="@+id/update_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingTop="18dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="8dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/update_title"
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:drawableStart="@drawable/ic_update"
+                        android:drawablePadding="10dp"
+                        android:drawableTint="@color/primary"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center_vertical"
+                        android:textSize="17sp" />
+
+                    <TextView
+                        android:id="@+id/update_text"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <ProgressBar
+                        android:id="@+id/update_progress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:max="100"
+                        android:progressBackgroundTint="@color/secondary_fill"
+                        android:progressTint="@color/primary"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/update_error"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:drawableStart="@drawable/ic_info"
+                        android:drawablePadding="8dp"
+                        android:drawableTint="@color/error"
+                        android:textColor="@color/error"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/update_now"
+                            style="@style/FDex.Button.Small"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/update_now" />
+
+                        <Button
+                            android:id="@+id/update_whats_new"
+                            style="@style/FDex.Button.Link"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:minHeight="48dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/update_whats_new" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="0dp"
+                            android:layout_weight="1" />
+
+                        <Button
+                            android:id="@+id/update_later"
+                            style="@style/FDex.Button.Link"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/update_later"
+                            android:textColor="@color/text_secondary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- One-time setup, while Shizuku is not ready. -->
+                <LinearLayout
+                    android:id="@+id/setup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_warning"
+                    android:orientation="vertical"
+                    android:paddingStart="20dp"
+                    android:paddingTop="18dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="10dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:drawableStart="@drawable/ic_warning"
+                        android:drawablePadding="10dp"
+                        android:drawableTint="@color/warning_text"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center_vertical"
+                        android:text="@string/setup_title"
+                        android:textColor="@color/warning_text"
+                        android:textSize="17sp" />
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp"
+                        android:text="@string/setup_text"
+                        android:textColor="@color/warning_text" />
+
+                    <include
+                        android:id="@+id/step_running"
+                        layout="@layout/setup_step" />
+
+                    <include
+                        android:id="@+id/step_allow"
+                        layout="@layout/setup_step" />
+
+                    <include
+                        android:id="@+id/step_tile"
+                        layout="@layout/setup_step" />
+                </LinearLayout>
 
                 <TextView
+                    android:id="@+id/home_title"
                     style="@style/FDex.Text.Title"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="4dp"
                     android:accessibilityHeading="true"
-                    android:text="@string/app_name"
-                    android:textSize="22sp" />
+                    android:text="@string/home_title"
+                    android:textSize="28sp" />
+
+                <com.stastyle.fdex.DesktopArt
+                    android:id="@+id/home_art"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:contentDescription="@string/home_art_description" />
 
                 <TextView
+                    android:id="@+id/home_caption"
                     style="@style/FDex.Text.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:text="@string/home_caption" />
+
+                <Button
+                    android:id="@+id/home_start"
+                    style="@style/FDex.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/start_here" />
+
+                <TextView
+                    android:id="@+id/home_note"
+                    style="@style/FDex.Text.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/needs_setup"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/home_section"
+                    style="@style/FDex.Text.Heading"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="28dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/section_other_screen" />
+
+                <include
+                    android:id="@+id/dest_phone"
+                    layout="@layout/dest_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp" />
+
+                <include
+                    android:id="@+id/dest_tv"
+                    layout="@layout/dest_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp" />
+
+                <include
+                    android:id="@+id/dest_pc"
+                    layout="@layout/dest_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <Button
+                    android:id="@+id/dest_other"
+                    style="@style/FDex.Button.Link"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tagline" />
+                    android:layout_marginTop="6dp"
+                    android:contentDescription="@string/dest_other_description"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="@color/primary"
+                    android:minHeight="48dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/dest_other" />
             </LinearLayout>
-        </LinearLayout>
+        </ScrollView>
 
-        <!-- A newer F-Dex on GitHub, until it is installed or put off. -->
-        <LinearLayout
-            android:id="@+id/update_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingTop="18dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="8dp"
+        <!-- The session: where DeX runs now, how it is, and the way out. -->
+        <ScrollView
+            android:id="@+id/session_scroll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="4"
+            android:clipToPadding="false"
             android:visibility="gone">
 
-            <TextView
-                android:id="@+id/update_title"
-                style="@style/FDex.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:drawableStart="@drawable/ic_update"
-                android:drawablePadding="10dp"
-                android:drawableTint="@color/primary"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical"
-                android:textSize="17sp" />
-
-            <TextView
-                android:id="@+id/update_text"
-                style="@style/FDex.Text.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:accessibilityLiveRegion="polite" />
-
-            <ProgressBar
-                android:id="@+id/update_progress"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:max="100"
-                android:progressBackgroundTint="@color/secondary_fill"
-                android:progressTint="@color/primary"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/update_error"
-                style="@style/FDex.Text.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:accessibilityLiveRegion="polite"
-                android:drawableStart="@drawable/ic_info"
-                android:drawablePadding="8dp"
-                android:drawableTint="@color/error"
-                android:textColor="@color/error"
-                android:visibility="gone" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="24dp">
 
-                <Button
-                    android:id="@+id/update_now"
-                    style="@style/FDex.Button.Small"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/update_now" />
-
-                <Button
-                    android:id="@+id/update_whats_new"
-                    style="@style/FDex.Button.Link"
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:text="@string/update_whats_new" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <Button
-                    android:id="@+id/update_later"
-                    style="@style/FDex.Button.Link"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:text="@string/update_later"
-                    android:textColor="@color/text_secondary" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- One-time setup, while Shizuku is not ready. -->
-        <LinearLayout
-            android:id="@+id/setup"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_warning"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingTop="18dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="10dp"
-            android:visibility="gone">
-
-            <TextView
-                style="@style/FDex.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:drawableStart="@drawable/ic_warning"
-                android:drawablePadding="10dp"
-                android:drawableTint="@color/warning_text"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical"
-                android:text="@string/setup_title"
-                android:textColor="@color/warning_text"
-                android:textSize="17sp" />
-
-            <TextView
-                style="@style/FDex.Text.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
-                android:text="@string/setup_text"
-                android:textColor="@color/warning_text" />
-
-            <include
-                android:id="@+id/step_running"
-                layout="@layout/setup_step" />
-
-            <include
-                android:id="@+id/step_allow"
-                layout="@layout/setup_step" />
-
-            <include
-                android:id="@+id/step_tile"
-                layout="@layout/setup_step" />
-        </LinearLayout>
-
-        <!-- Where DeX is, and what to do next. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_hero"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <View
-                    android:id="@+id/hero_dot"
-                    android:layout_width="10dp"
-                    android:layout_height="10dp"
-                    android:background="@drawable/dot" />
-
-                <TextView
-                    android:id="@+id/hero_status"
-                    style="@style/FDex.Text.Secondary"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/hero_title"
-                style="@style/FDex.Text.Title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:accessibilityLiveRegion="polite" />
-
-            <!-- The PIN a computer types, while the server waits for one. -->
-            <TextView
-                android:id="@+id/hero_pin"
-                style="@style/FDex.Text.Title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.08"
-                android:textSize="30sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/hero_text"
-                style="@style/FDex.Text.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/hero_error"
-                style="@style/FDex.Text.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:accessibilityLiveRegion="polite"
-                android:drawableStart="@drawable/ic_info"
-                android:drawablePadding="8dp"
-                android:drawableTint="@color/error"
-                android:textColor="@color/error"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/hero_primary"
-                style="@style/FDex.Button.Primary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp" />
-
-            <Button
-                android:id="@+id/hero_secondary"
-                style="@style/FDex.Button.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" />
-
-            <Button
-                android:id="@+id/hero_third"
-                style="@style/FDex.Button.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp" />
-
-            <Button
-                android:id="@+id/hero_link"
-                style="@style/FDex.Button.Link"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="-8dp" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/FDex.Text.Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="20dp"
-            android:layout_marginTop="24dp"
-            android:layout_marginBottom="8dp"
-            android:accessibilityHeading="true"
-            android:text="@string/settings_title" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp">
-
-            <!-- Desktop size. -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingStart="20dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="14dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <ImageView
-                        style="@style/FDex.RowIcon"
-                        android:src="@drawable/ic_text_size" />
+                    <View
+                        android:id="@+id/session_dot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:background="@drawable/dot" />
 
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <TextView
+                        android:id="@+id/session_status"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            style="@style/FDex.Text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/density_title" />
-
-                        <TextView
-                            android:id="@+id/density_hint"
-                            style="@style/FDex.Text.Secondary"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:layout_marginStart="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:fontFamily="sans-serif-medium" />
                 </LinearLayout>
 
-                <RadioGroup
-                    android:id="@+id/density"
+                <TextView
+                    android:id="@+id/session_title"
+                    style="@style/FDex.Text.Title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/seg_track"
-                    android:contentDescription="@string/density_title"
-                    android:orientation="horizontal"
-                    android:padding="3dp">
-
-                    <RadioButton
-                        android:id="@+id/density_tiny"
-                        style="@style/FDex.Segment"
-                        android:text="@string/density_tiny" />
-
-                    <RadioButton
-                        android:id="@+id/density_small"
-                        style="@style/FDex.Segment"
-                        android:text="@string/density_small" />
-
-                    <RadioButton
-                        android:id="@+id/density_normal"
-                        style="@style/FDex.Segment"
-                        android:text="@string/density_normal" />
-
-                    <RadioButton
-                        android:id="@+id/density_large"
-                        style="@style/FDex.Segment"
-                        android:text="@string/density_large" />
-                </RadioGroup>
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Resolution on a computer: a menu. -->
-            <LinearLayout
-                android:id="@+id/resolution_pc_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_computer" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/resolution_pc_title" />
-
-                    <TextView
-                        android:id="@+id/resolution_pc"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="12dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_dropdown"
-                    android:tint="@color/text_secondary" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Resolution on the TV: a menu. -->
-            <LinearLayout
-                android:id="@+id/resolution_tv_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_tv" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/resolution_tv_title" />
-
-                    <TextView
-                        android:id="@+id/resolution_tv"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="12dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_dropdown"
-                    android:tint="@color/text_secondary" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Resolution in the car: a menu. -->
-            <LinearLayout
-                android:id="@+id/resolution_car_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_car" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/resolution_car_title" />
-
-                    <TextView
-                        android:id="@+id/resolution_car"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="12dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_dropdown"
-                    android:tint="@color/text_secondary" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Sound on the TV. -->
-            <LinearLayout
-                android:id="@+id/sound_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_volume" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/sound_title" />
-
-                    <TextView
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/sound_text"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/sound"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/sound_title" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Separate DeX on the TV. -->
-            <LinearLayout
-                android:id="@+id/separate_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_tv" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/separate_title" />
-
-                    <TextView
-                        android:id="@+id/separate_text"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/separate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/separate_title" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Sound on a computer. -->
-            <LinearLayout
-                android:id="@+id/pc_sound_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_computer" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_sound_title" />
-
-                    <TextView
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_sound_text"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/pc_sound"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/pc_sound_title" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- The clipboard shared with a computer. -->
-            <LinearLayout
-                android:id="@+id/pc_clip_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_clipboard" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_clip_title" />
-
-                    <TextView
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_clip_text"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/pc_clip"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/pc_clip_title" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- The lock code of DeX on a computer: a dialog. -->
-            <LinearLayout
-                android:id="@+id/pc_lock_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_lock" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_lock_title" />
-
-                    <TextView
-                        android:id="@+id/pc_lock"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="12dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_dropdown"
-                    android:tint="@color/text_secondary" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- How soon a computer left alone locks: a menu. -->
-            <LinearLayout
-                android:id="@+id/pc_lock_after_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_timer" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pc_lock_after_title" />
-
-                    <TextView
-                        android:id="@+id/pc_lock_after"
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="12dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_dropdown"
-                    android:tint="@color/text_secondary" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Quick-settings buttons. -->
-            <LinearLayout
-                style="@style/FDex.Row"
-                android:background="@null">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_toggle" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/qs_title" />
-
-                    <TextView
-                        style="@style/FDex.Text.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/qs_text"
-                        android:textSize="13sp" />
-                </LinearLayout>
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityHeading="true"
+                    android:textSize="26sp" />
 
                 <TextView
-                    android:id="@+id/chip_dex"
-                    style="@style/FDex.Chip"
-                    android:layout_marginStart="8dp" />
+                    android:id="@+id/session_text"
+                    style="@style/FDex.Text.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="6dp"
+                    android:textSize="15sp" />
 
                 <TextView
-                    android:id="@+id/chip_cast"
-                    style="@style/FDex.Chip"
-                    android:layout_marginStart="8dp" />
-            </LinearLayout>
-
-            <View style="@style/FDex.Divider" />
-
-            <!-- Android Auto: only while Android does not record Play as F-Dex's installer. -->
-            <LinearLayout
-                android:id="@+id/car_source"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <LinearLayout style="@style/FDex.Row">
-
-                    <ImageView
-                        style="@style/FDex.RowIcon"
-                        android:src="@drawable/ic_car" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            style="@style/FDex.Text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/car_source_title" />
-
-                        <TextView
-                            style="@style/FDex.Text.Secondary"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/car_source_text"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <Button
-                        android:id="@+id/car_source_action"
-                        style="@style/FDex.Button.Small"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:text="@string/car_source_action" />
-                </LinearLayout>
-
-                <View style="@style/FDex.Divider" />
-            </LinearLayout>
-
-            <!-- Updates from GitHub. -->
-            <LinearLayout
-                android:id="@+id/updates_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_update" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
+                    android:id="@+id/session_error"
+                    style="@style/FDex.Text.Secondary"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="10dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:drawableStart="@drawable/ic_warning"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="@color/error"
+                    android:textColor="@color/error"
+                    android:visibility="gone" />
+
+                <com.stastyle.fdex.DesktopArt
+                    android:id="@+id/session_art"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp" />
+
+                <!-- What to type on the computer, while it waits for one. -->
+                <LinearLayout
+                    android:id="@+id/session_pin_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_pin"
+                    android:orientation="vertical"
+                    android:padding="20dp"
+                    android:visibility="gone">
 
                     <TextView
-                        style="@style/FDex.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/updates_title" />
-
-                    <TextView
-                        android:id="@+id/updates_text"
                         style="@style/FDex.Text.Secondary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:accessibilityLiveRegion="polite"
-                        android:textSize="13sp" />
+                        android:text="@string/session_address_label" />
+
+                    <TextView
+                        android:id="@+id/session_urls"
+                        style="@style/FDex.Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textIsSelectable="true"
+                        android:textSize="20sp" />
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/session_pin_label" />
+
+                    <TextView
+                        android:id="@+id/session_pin"
+                        style="@style/FDex.Text.Title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:letterSpacing="0.15"
+                        android:textColor="@color/primary"
+                        android:textSize="34sp" />
+                </LinearLayout>
+
+                <!-- How long it has been connected. -->
+                <LinearLayout
+                    android:id="@+id/session_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="@string/session_elapsed" />
+
+                    <TextView
+                        android:id="@+id/session_elapsed"
+                        style="@style/FDex.Text.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:fontFeatureSettings="tnum"
+                        android:textSize="34sp" />
+                </LinearLayout>
+
+                <!-- What the session is: settings and what is measured, told apart. -->
+                <LinearLayout
+                    android:id="@+id/session_details"
+                    style="@style/FDex.Card"
+                    android:layout_marginTop="16dp">
+
+                    <include
+                        android:id="@+id/detail_display"
+                        layout="@layout/detail_row" />
+
+                    <include
+                        android:id="@+id/detail_resolution"
+                        layout="@layout/detail_row" />
+
+                    <include
+                        android:id="@+id/detail_desktop"
+                        layout="@layout/detail_row" />
+
+                    <include
+                        android:id="@+id/detail_stream"
+                        layout="@layout/detail_row" />
+
+                    <include
+                        android:id="@+id/detail_audio"
+                        layout="@layout/detail_row" />
+
+                    <include
+                        android:id="@+id/detail_size"
+                        layout="@layout/detail_row" />
                 </LinearLayout>
 
                 <Button
-                    android:id="@+id/updates_action"
-                    style="@style/FDex.Button.Small"
+                    android:id="@+id/session_primary"
+                    style="@style/FDex.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp" />
+
+                <Button
+                    android:id="@+id/session_secondary"
+                    style="@style/FDex.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+
+                <Button
+                    android:id="@+id/session_third"
+                    style="@style/FDex.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+
+                <Button
+                    android:id="@+id/session_settings"
+                    style="@style/FDex.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+
+                <Button
+                    android:id="@+id/session_end"
+                    style="@style/FDex.Button.Danger"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" />
+
+                <Button
+                    android:id="@+id/session_other"
+                    style="@style/FDex.Button.Link"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="6dp"
+                    android:minHeight="48dp"
+                    android:text="@string/session_other_screen"
+                    android:visibility="gone" />
             </LinearLayout>
+        </ScrollView>
 
-            <View style="@style/FDex.Divider" />
+        <View
+            android:id="@+id/pane_divider"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/card_stroke"
+            android:visibility="gone" />
 
-            <!-- How it works. -->
+        <!-- A page: this screen, the TV, a computer, other devices or the settings. -->
+        <ScrollView
+            android:id="@+id/detail_scroll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="6"
+            android:clipToPadding="false"
+            android:visibility="gone">
+
             <LinearLayout
-                android:id="@+id/help_row"
-                style="@style/FDex.Row">
-
-                <ImageView
-                    style="@style/FDex.RowIcon"
-                    android:src="@drawable/ic_info" />
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="24dp">
 
                 <TextView
-                    style="@style/FDex.Text"
-                    android:layout_width="0dp"
+                    android:id="@+id/detail_title"
+                    style="@style/FDex.Text.Title"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/help_row" />
+                    android:layout_marginStart="4dp"
+                    android:layout_marginBottom="16dp"
+                    android:accessibilityHeading="true" />
 
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_chevron"
-                    android:tint="@color/text_secondary" />
+                <!-- This screen. -->
+                <LinearLayout
+                    android:id="@+id/page_phone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <include
+                        android:id="@+id/phone_density"
+                        layout="@layout/density_block" />
+
+                    <Button
+                        android:id="@+id/phone_start"
+                        style="@style/FDex.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:text="@string/start_here" />
+
+                    <TextView
+                        android:id="@+id/phone_note"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:text="@string/needs_setup"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- The TV. -->
+                <LinearLayout
+                    android:id="@+id/page_tv"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.stastyle.fdex.DesktopArt
+                        android:id="@+id/tv_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/tv_explain"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="12dp"
+                        android:accessibilityLiveRegion="polite" />
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/tv_receiver_section" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <include
+                            android:id="@+id/tv_receiver"
+                            layout="@layout/row_value" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/tv_options_section" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <include
+                            android:id="@+id/tv_separate"
+                            layout="@layout/row_switch" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/tv_audio"
+                            layout="@layout/row_switch" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/tv_resolution"
+                            layout="@layout/row_value" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_note"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/tv_start"
+                        style="@style/FDex.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/start_tv" />
+                </LinearLayout>
+
+                <!-- A computer. -->
+                <LinearLayout
+                    android:id="@+id/page_pc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.stastyle.fdex.DesktopArt
+                        android:id="@+id/pc_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/pc_art_description" />
+
+                    <TextView
+                        android:id="@+id/pc_steps_heading"
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/pc_steps_section" />
+
+                    <LinearLayout
+                        android:id="@+id/pc_steps"
+                        style="@style/FDex.Card"
+                        android:paddingStart="20dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="16dp"
+                        android:paddingBottom="10dp">
+
+                        <include
+                            android:id="@+id/pc_step_1"
+                            layout="@layout/pc_step" />
+
+                        <include
+                            android:id="@+id/pc_step_2"
+                            layout="@layout/pc_step" />
+
+                        <include
+                            android:id="@+id/pc_step_3"
+                            layout="@layout/pc_step" />
+
+                        <include
+                            android:id="@+id/pc_step_4"
+                            layout="@layout/pc_step" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/pc_details_section" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <include
+                            android:id="@+id/pc_network"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/pc_address"
+                            layout="@layout/row_value" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/pc_options_section" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <include
+                            android:id="@+id/pc_resolution"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/pc_audio"
+                            layout="@layout/row_switch" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/pc_clip"
+                            layout="@layout/row_switch" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/pc_lock"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/pc_lock_after"
+                            layout="@layout/row_value" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/pc_note"
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center"
+                        android:text="@string/needs_setup"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/pc_start"
+                        style="@style/FDex.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/start_pc" />
+                </LinearLayout>
+
+                <!-- Other devices: Android Auto. -->
+                <LinearLayout
+                    android:id="@+id/page_other"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.stastyle.fdex.DesktopArt
+                        android:id="@+id/other_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/other_art_description" />
+
+                    <TextView
+                        style="@style/FDex.Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/other_intro" />
+
+                    <TextView
+                        style="@style/FDex.Text.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/other_how" />
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/other_section" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <include
+                            android:id="@+id/car_resolution"
+                            layout="@layout/row_value" />
+
+                        <!-- Only while Android does not record Play as F-Dex's installer. -->
+                        <LinearLayout
+                            android:id="@+id/car_source"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <View style="@style/FDex.Divider" />
+
+                            <include
+                                android:id="@+id/car_source_row"
+                                layout="@layout/row_value" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Settings. -->
+                <LinearLayout
+                    android:id="@+id/page_settings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- The desktop size, here on the folded phone; open, it is on This screen. -->
+                    <include
+                        android:id="@+id/settings_density"
+                        layout="@layout/density_block" />
+
+                    <TextView
+                        style="@style/FDex.Text.Heading"
+                        android:text="@string/settings_general" />
+
+                    <LinearLayout style="@style/FDex.Card">
+
+                        <!-- Quick-settings buttons. -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingStart="20dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="12dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <ImageView
+                                    style="@style/FDex.RowIcon"
+                                    android:src="@drawable/ic_toggle" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/FDex.Text"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/qs_title" />
+
+                                    <TextView
+                                        style="@style/FDex.Text.Secondary"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/qs_text"
+                                        android:textSize="13sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="40dp"
+                                android:layout_marginTop="10dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/chip_dex"
+                                    style="@style/FDex.Chip"
+                                    android:layout_height="48dp" />
+
+                                <TextView
+                                    android:id="@+id/chip_cast"
+                                    style="@style/FDex.Chip"
+                                    android:layout_height="48dp"
+                                    android:layout_marginStart="8dp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/updates"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/help"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
+                        <include
+                            android:id="@+id/version"
+                            layout="@layout/row_value" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/version"
-            style="@style/FDex.Text.Secondary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:textSize="12sp" />
+        </ScrollView>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>

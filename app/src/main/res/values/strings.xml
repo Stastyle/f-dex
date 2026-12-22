@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">F-Dex</string>
-    <string name="tagline">DeX on the phone\'s own screen</string>
     <string name="dex_label">DeX</string>
-    <string name="version">Version %1$s</string>
 
     <!-- Quick-settings tiles. -->
     <string name="tile_label">DeX</string>
@@ -83,54 +81,149 @@
     <string name="error_pc_idle">DeX on a computer stopped: the phone was locked for a long time.</string>
 
     <!-- Main screen: the top card. -->
-    <string name="hero_status_off">Off</string>
-    <string name="hero_status_starting">Starting…</string>
-    <string name="hero_status_on_phone">On · this screen</string>
-    <string name="hero_status_connecting">Connecting…</string>
-    <string name="hero_status_casting_sound">Casting · %1$dp · sound on the TV</string>
-    <string name="hero_status_casting_quiet">Casting · %1$dp · no sound</string>
-    <string name="hero_idle_title">Where should DeX run?</string>
-    <string name="hero_idle_text">On this phone\'s screen, on a TV through a Chromecast, or in a computer\'s browser.</string>
-    <string name="hero_idle_text_setup">Casting to a TV works now, as a mirror of the phone. Finish the setup above for DeX.</string>
-    <string name="hero_starting_title">Starting DeX…</string>
     <string name="hero_starting_text">The first time, Android asks which app shows the desktop: pick One UI Home, then Always.</string>
-    <string name="hero_phone_title">DeX is on this screen</string>
     <string name="hero_phone_text">Swipe home to use the phone; DeX keeps running. The notification brings it back.</string>
-    <string name="hero_connecting_title">Connecting to %1$s…</string>
     <string name="hero_connecting_text">Waking the Chromecast. This can take a few seconds.</string>
-    <string name="hero_tv_title">DeX on %1$s</string>
     <string name="hero_tv_text">The phone is free. The touchpad moves the pointer on the TV.</string>
-    <string name="hero_mirror_title">Casting to %1$s</string>
     <string name="hero_mirror_text">The TV shows this phone\'s screen.</string>
-    <string name="hero_status_pc_waiting">Waiting for a computer</string>
-    <string name="hero_status_pc_on">On a computer</string>
-    <string name="hero_pc_starting_title">Starting…</string>
-    <string name="hero_pc_no_network_title">No network</string>
     <string name="hero_pc_waiting_text">On a computer on the same network, open this address in Chrome or Edge. The first time, the browser warns about the certificate: choose Advanced, then Proceed. Then type the PIN.</string>
     <string name="hero_pc_pin">PIN %1$s</string>
-    <string name="hero_pc_locked_title">Locked</string>
     <string name="hero_pc_asking_text">It typed the right PIN. Allow it only if it is your own computer.</string>
-    <string name="hero_pc_title">DeX on %1$s</string>
     <string name="hero_pc_text">That computer sees DeX and controls it with its mouse and keyboard.</string>
     <string name="hero_pc_dropped_text">Connection lost. Waiting for the computer to come back…</string>
     <string name="hero_pc_screen_locked_text">Locked on the computer: type the lock code there to see DeX again. DeX goes on meanwhile.</string>
-    <string name="hero_status_car">In the car</string>
-    <string name="hero_car_title">DeX is in the car</string>
     <string name="hero_car_text">Android Auto shows DeX on the car\'s screen. Tap there to click; a desktop icon opens on a second tap. Swipe to scroll the window in front; if it does not, tap the arrows button first.</string>
     <string name="the_tv">the TV</string>
-    <string name="button_on_this_screen">On this screen</string>
-    <string name="button_on_tv">On the TV</string>
-    <string name="button_on_tv_named">On the TV · %1$s</string>
-    <string name="button_another_device">Another device…</string>
     <string name="button_back_to_dex">Back to DeX</string>
     <string name="button_stop_dex">Stop DeX</string>
     <string name="button_move_to_tv">Show it on the TV</string>
-    <string name="button_on_computer">On a computer</string>
     <string name="button_move_to_computer">Show it on a computer</string>
     <string name="button_stop_pc">Stop</string>
     <string name="button_touchpad">Touchpad</string>
     <string name="button_stop_casting">Stop casting</string>
     <string name="button_cancel">Cancel</string>
+
+    <!-- Main screen: home and the places to run DeX. -->
+    <string name="home_title">Your phone, as a desktop</string>
+    <string name="home_caption">Use multiple apps side by side.</string>
+    <string name="home_art_description">Drawing: an open foldable phone with a Files window and a Notes window side by side</string>
+    <string name="start_here">Start on this screen</string>
+    <string name="start_tv">Start on TV</string>
+    <string name="start_pc">Start on computer</string>
+    <string name="section_other_screen">Use another screen</string>
+    <string name="section_where">Where to run DeX</string>
+    <string name="dest_phone">This screen</string>
+    <string name="dest_phone_text">The phone\'s own display</string>
+    <string name="dest_tv">TV</string>
+    <string name="dest_tv_text">Via Chromecast</string>
+    <string name="dest_pc">Computer</string>
+    <string name="dest_pc_text">In a web browser</string>
+    <string name="dest_other">Other devices →</string>
+    <string name="dest_other_description">Other devices: Android Auto</string>
+    <string name="dest_selected">Selected</string>
+    <string name="page_tv_title">Set up TV</string>
+    <string name="page_pc_title">Computer</string>
+    <string name="page_other_title">Other devices</string>
+    <string name="page_session_settings">Session settings</string>
+    <string name="density_hint">Smaller text and icons fit more on screen.</string>
+    <string name="density_preview_description">Drawing: the desktop at %1$s size</string>
+    <string name="needs_setup">Finish the setup first.</string>
+
+    <!-- The TV page. -->
+    <string name="tv_receiver_section">Receiver</string>
+    <string name="tv_receiver_none">Choose a TV</string>
+    <string name="tv_receiver_none_text">Finds a Chromecast on this Wi-Fi or the phone\'s hotspot</string>
+    <string name="tv_receiver_named">%1$s · Chromecast</string>
+    <string name="tv_receiver_checking">Checking it is there…</string>
+    <string name="tv_receiver_ready">Ready · tap to choose another</string>
+    <string name="tv_receiver_missing">Not answering. Is it on, on the same network? Tap to search</string>
+    <string name="tv_receiver_busy">In use now</string>
+    <string name="tv_options_section">On the TV</string>
+    <string name="tv_separate_title">Separate desktop</string>
+    <string name="tv_separate_text">Keep using your phone independently</string>
+    <string name="tv_separate_needs_setup">Needs Shizuku. Until then the TV mirrors the phone</string>
+    <string name="tv_explain_separate">The TV gets its own desktop, and the phone stays a phone: what you do on one does not show on the other. Use the phone as a touchpad when you need one.</string>
+    <string name="tv_explain_mirror">Mirror: no desktop. The TV shows this phone\'s screen as it is, so everything on the phone, notifications included, shows on the TV.</string>
+    <string name="tv_audio_title">TV audio</string>
+    <string name="tv_audio_text">Play the phone\'s sound on the TV</string>
+    <string name="resolution_title">Resolution</string>
+    <string name="resolution_auto_short_tv">Auto · 1080p</string>
+    <string name="tv_next_time">Separate desktop and TV audio apply the next time you start on the TV. Resolution changes now.</string>
+    <string name="tv_choose_first">Choose a TV above to start.</string>
+    <string name="tv_art_separate_description">Drawing: a TV showing a desktop while the phone beside it shows its own home screen</string>
+    <string name="tv_art_mirror_description">Drawing: a TV showing the same screen as the phone beside it</string>
+
+    <!-- The computer page. -->
+    <string name="pc_steps_section">How to connect</string>
+    <string name="pc_step_1">Connect the computer to the same Wi-Fi as this phone, or to the phone\'s hotspot.</string>
+    <string name="pc_step_2">Tap Start on computer. This phone shows an address and a PIN.</string>
+    <string name="pc_step_3">Open the address in Chrome or Edge. The first time, the browser warns about the certificate: choose Advanced, then Proceed.</string>
+    <string name="pc_step_4">Type the PIN, then tap Allow on this phone.</string>
+    <string name="pc_details_section">Connection details</string>
+    <string name="pc_network_title">This phone on the network</string>
+    <string name="pc_network_wifi">Wi-Fi · %1$s</string>
+    <string name="pc_network_hotspot">Hotspot · %1$s</string>
+    <string name="pc_network_other">%1$s · %2$s</string>
+    <string name="pc_network_none">No network. Turn on Wi-Fi or the hotspot</string>
+    <string name="pc_address_title">Address and PIN</string>
+    <string name="pc_address_idle">New each time you start: a new port, and a PIN shown only here</string>
+    <string name="pc_options_section">On the computer</string>
+    <string name="pc_audio_title">Computer audio</string>
+    <string name="pc_audio_text">Plays in the computer\'s browser. This phone stays muted meanwhile</string>
+    <string name="pc_clip_short">Copy on one, paste on the other. Never passwords, and not while DeX is locked</string>
+    <string name="pc_lock_after_short">Idle timeout</string>
+    <string name="pc_lock_code_title">Lock code</string>
+    <string name="pc_art_description">Drawing: a laptop showing the desktop in a browser tab</string>
+
+    <!-- The other devices page. -->
+    <string name="other_intro">Android Auto shows DeX on the car\'s screen, for trying it out while parked.</string>
+    <string name="other_section">In the car</string>
+    <string name="other_how">Open F-Dex on the car\'s screen and tap Show DeX here. The car sets how big it is; Resolution in the car sets how much fits.</string>
+    <string name="other_art_description">Drawing: a car\'s dashboard screen showing the desktop</string>
+
+    <!-- Settings. -->
+    <string name="settings_general">General</string>
+    <string name="settings_version_title">Installed version</string>
+
+    <!-- The session screen. -->
+    <string name="session_starting">Starting…</string>
+    <string name="session_connecting">Connecting…</string>
+    <string name="session_connected">Connected</string>
+    <string name="session_waiting">Waiting for the computer</string>
+    <string name="session_asking">The computer asks to connect</string>
+    <string name="session_reconnecting">Reconnecting…</string>
+    <string name="session_locked">Locked</string>
+    <string name="session_failed">Couldn\'t connect</string>
+    <string name="session_disconnected">Disconnected</string>
+    <string name="session_elapsed">Connected for</string>
+    <string name="session_settings">Session settings</string>
+    <string name="session_end">End session</string>
+    <string name="session_retry">Try again</string>
+    <string name="session_reconnect">Reconnect</string>
+    <string name="session_other_screen">Choose another screen</string>
+    <string name="session_car">Car screen</string>
+    <string name="session_address_label">Open on the computer</string>
+    <string name="session_pin_label">PIN</string>
+    <string name="session_failed_phone">DeX could not start on this screen.</string>
+    <string name="detail_display">Display</string>
+    <string name="detail_display_separate">Separate desktop</string>
+    <string name="detail_display_mirror">Mirroring this phone</string>
+    <string name="detail_display_phone">Desktop on this screen</string>
+    <string name="detail_display_pc">Desktop in the browser</string>
+    <string name="detail_display_car">Desktop in Android Auto</string>
+    <string name="detail_resolution">Resolution</string>
+    <string name="detail_desktop">Desktop</string>
+    <string name="detail_desktop_value">%1$d × %2$d · %3$d dpi</string>
+    <string name="detail_stream">Video to the TV</string>
+    <string name="detail_stream_value">1080p, always</string>
+    <string name="detail_audio">Audio</string>
+    <string name="detail_audio_tv">On the TV</string>
+    <string name="detail_audio_phone">On this phone</string>
+    <string name="detail_audio_pc">In the browser · phone muted</string>
+    <string name="detail_size">Desktop size</string>
+    <string name="caption_setting">Your setting</string>
+    <string name="caption_measured">Measured now</string>
+    <string name="caption_fixed">Fixed</string>
 
     <!-- Main screen: setup. -->
     <string name="setup_title">Set up once</string>
@@ -151,12 +244,6 @@
     <string name="density_small">Small</string>
     <string name="density_normal">Normal</string>
     <string name="density_large">Large</string>
-    <string name="density_hint_tiny">The most on screen, for a big TV</string>
-    <string name="density_hint_small">More on screen</string>
-    <string name="density_hint_normal">The usual size</string>
-    <string name="density_hint_large">Bigger text and icons</string>
-    <string name="resolution_pc_title">Resolution on a computer</string>
-    <string name="resolution_tv_title">Resolution on the TV</string>
     <string name="resolution_car_title">Resolution in the car</string>
     <string name="resolution_auto_pc">Automatic: the browser window\'s own</string>
     <string name="resolution_auto_tv">Automatic: 1080p (Full HD)</string>
@@ -166,12 +253,7 @@
     <string name="resolution_1080">1080p (Full HD)</string>
     <string name="resolution_1440">1440p (QHD)</string>
     <string name="resolution_2160">2160p (4K): the most on screen</string>
-    <string name="sound_title">Sound on the TV</string>
-    <string name="sound_text">Plays the phone\'s sound on the TV</string>
-    <string name="pc_sound_title">Sound on the computer</string>
-    <string name="pc_sound_text">Plays the phone\'s sound in the computer\'s browser, with the phone silent</string>
     <string name="pc_clip_title">Shared clipboard</string>
-    <string name="pc_clip_text">Text copied in DeX pastes on the computer, and the other way. Not while locked, and never passwords</string>
     <string name="pc_lock_title">Lock code on a computer</string>
     <string name="pc_lock_off">Off. Set 4 to 6 digits that a computer left alone asks for</string>
     <string name="pc_lock_on">On. A computer left alone hides DeX until the code is typed</string>
@@ -184,12 +266,8 @@
     <string name="pc_lock_turn_off">Turn off</string>
     <string name="pc_lock_saved">Lock code saved</string>
     <string name="pc_lock_removed">Lock code turned off</string>
-    <string name="pc_lock_after_title">Lock after</string>
     <string name="pc_lock_after_value">%1$d min with no mouse or keyboard</string>
     <string name="pc_lock_after_off">Set a lock code first</string>
-    <string name="separate_title">Separate DeX on the TV</string>
-    <string name="separate_text">The phone stays free</string>
-    <string name="separate_text_setup">Needs Shizuku; until then the TV mirrors the phone</string>
     <string name="qs_title">Quick settings</string>
     <string name="qs_text">Buttons in the notification shade</string>
     <string name="chip_added">%1$s ✓</string>
@@ -226,13 +304,13 @@
     <string name="help_title">How it works</string>
     <string name="back">Back</string>
     <string name="help_dex_title">DeX on this screen</string>
-    <string name="help_dex_text">1. Shizuku has to be running, with F-Dex allowed in it.\n2. Tap On this screen, or the DeX button in quick settings.\n3. The first time, Android asks which app shows the desktop: pick One UI Home, then Always.\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap Stop DeX, the DeX button, or Stop in the notification. Open windows move to the phone screen.</string>
+    <string name="help_dex_text">1. Shizuku has to be running, with F-Dex allowed in it.\n2. Tap Start on this screen, or the DeX button in quick settings.\n3. The first time, Android asks which app shows the desktop: pick One UI Home, then Always.\n4. Swipe home to use the phone; DeX keeps running. Tap the notification to go back.\n5. To end DeX, tap End session, the DeX button, or Stop in the notification. Open windows move to the phone screen.</string>
     <string name="help_tv_title">DeX on a TV</string>
-    <string name="help_tv_text">Works with a Chromecast on the same Wi-Fi, and on this phone\'s own hotspot too, where Android\'s screen casting finds nothing.\n1. For the hotspot, turn it on and connect the Chromecast to it once, in the Google Home app.\n2. Tap On the TV. F-Dex finds the Chromecast, and the TV gets its own DeX desktop in full HD, with sound, while the phone stays a phone. Resolution on the TV in Settings sets how much fits there: more lines fit more, with smaller text and icons; the picture stays full HD.\n3. With Shizuku, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with Separate DeX on the TV off, the TV shows the phone\'s screen instead.</string>
+    <string name="help_tv_text">Works with a Chromecast on the same Wi-Fi, and on this phone\'s own hotspot too, where Android\'s screen casting finds nothing.\n1. For the hotspot, turn it on and connect the Chromecast to it once, in the Google Home app.\n2. Tap TV. Receiver shows the Chromecast chosen last (tap it to choose another); once it is ready, tap Start on TV. The TV gets its own DeX desktop in full HD, with sound, while the phone stays a phone. Resolution on the TV page sets how much fits there: more lines fit more, with smaller text and icons; the picture stays full HD.\n3. With Shizuku, Android asks to allow screen capture only the first time.\nWithout Shizuku, or with Separate desktop off, the TV shows the phone\'s screen instead.</string>
     <string name="help_pc_title">DeX on a computer</string>
-    <string name="help_pc_text">Shows DeX in a computer\'s browser, controlled with its mouse and keyboard. Nothing to install on the computer.\n1. Have the computer on the same Wi-Fi as the phone, or on the phone\'s hotspot.\n2. Tap On a computer. The card shows an address and a PIN.\n3. Open the address in Chrome or Edge. The first time, the browser warns about the phone\'s certificate: choose Advanced, then Proceed.\n4. Type the PIN, then tap Allow on the phone.\nF11 shows DeX full screen. DeX takes the window\'s size; Resolution on a computer in Settings lays it out for more or fewer lines instead, as sharp. The phone\'s sound plays on the computer, and the phone stays silent; turn off Sound on the computer in Settings to keep it on the phone.\nThe PIN is new every time and shows only here. The address gets a new port on every start and once a day; a computer showing DeX follows it by itself. Only one computer at a time, and only one you allowed. Stop on the phone ends it.\nFiles: drag them from the computer onto DeX, and they are saved on the phone in Download/F-Dex. To send one the other way, share it on the phone and choose Send to computer; its browser downloads it.\nShared clipboard: text copied in DeX pastes on the computer, and Ctrl+V in DeX pastes what the computer copied. Never while locked, and never a password. Turn it off in Settings.\nLock code on a computer in Settings: once the computer is left alone a few minutes, its browser hides DeX until the code is typed there.</string>
+    <string name="help_pc_text">Shows DeX in a computer\'s browser, controlled with its mouse and keyboard. Nothing to install on the computer.\n1. Have the computer on the same Wi-Fi as the phone, or on the phone\'s hotspot.\n2. Tap Computer, then Start on computer. The app shows an address and a PIN.\n3. Open the address in Chrome or Edge. The first time, the browser warns about the phone\'s certificate: choose Advanced, then Proceed.\n4. Type the PIN, then tap Allow on the phone.\nF11 shows DeX full screen. DeX takes the window\'s size; Resolution on the Computer page lays it out for more or fewer lines instead, as sharp. The phone\'s sound plays on the computer, and the phone stays silent; turn off Computer audio to keep it on the phone.\nThe PIN is new every time and shows only here. The address gets a new port on every start and once a day; a computer showing DeX follows it by itself. Only one computer at a time, and only one you allowed. End session on the phone ends it.\nFiles: drag them from the computer onto DeX, and they are saved on the phone in Download/F-Dex. To send one the other way, share it on the phone and choose Send to computer; its browser downloads it.\nShared clipboard: text copied in DeX pastes on the computer, and Ctrl+V in DeX pastes what the computer copied. Never while locked, and never a password. Turn it off on the Computer page.\nLock code on the Computer page: once the computer is left alone for the idle timeout, its browser hides DeX until the code is typed there.</string>
     <string name="help_car_title">DeX in Android Auto</string>
-    <string name="help_car_text">Shows DeX on the car\'s screen, for trying it out while parked.\n1. Android Auto shows only apps from the Play Store. If F-Dex came from GitHub, Settings has Android Auto: Install again marks it as from Play. Or turn on Unknown sources in Android Auto\'s developer settings (tap its version 10 times to get them).\n2. Open F-Dex on the car\'s screen. DeX moves there.\n3. Tap to click; a desktop icon opens on a second tap (the first selects it), a taskbar icon on one. Swipe to scroll the window in front, or the one you tapped in; a quick swipe keeps going. If a swipe does nothing, tap the bottom right corner first: Android Auto\'s arrows button is there, clear. The desktop size setting sets how big DeX looks there, and Resolution in the car how much fits: more lines fit more, with smaller text and icons.\n4. A text field brings up the phone\'s keyboard. DeX fills the screen, and nothing shows over it: Android Auto\'s two buttons, at the top and bottom right, are clear. While they are there (a few seconds after a touch), a tap on them does not reach DeX. Stop on the phone, in F-Dex or its notification, ends DeX.</string>
+    <string name="help_car_text">Shows DeX on the car\'s screen, for trying it out while parked.\n1. Android Auto shows only apps from the Play Store. If F-Dex came from GitHub, Other devices has Android Auto: Install again marks it as from Play. Or turn on Unknown sources in Android Auto\'s developer settings (tap its version 10 times to get them).\n2. Open F-Dex on the car\'s screen. DeX moves there.\n3. Tap to click; a desktop icon opens on a second tap (the first selects it), a taskbar icon on one. Swipe to scroll the window in front, or the one you tapped in; a quick swipe keeps going. If a swipe does nothing, tap the bottom right corner first: Android Auto\'s arrows button is there, clear. The desktop size setting sets how big DeX looks there, and Resolution in the car (on Other devices) how much fits: more lines fit more, with smaller text and icons.\n4. A text field brings up the phone\'s keyboard. DeX fills the screen, and nothing shows over it: Android Auto\'s two buttons, at the top and bottom right, are clear. While they are there (a few seconds after a touch), a tap on them does not reach DeX. Stop on the phone, in F-Dex or its notification, ends DeX.</string>
     <string name="help_touchpad_title">The touchpad</string>
     <string name="help_touchpad_text">One finger moves the pointer; tap to click.\nTwo fingers scroll; a two-finger tap is a right click.\nTouch and hold, then move, to drag.\nBack, Home and Recents work like the DeX buttons. Keyboard opens the phone\'s keyboard to type on the TV, in English or Hebrew.</string>
     <string name="help_trouble_title">If something goes wrong</string>
