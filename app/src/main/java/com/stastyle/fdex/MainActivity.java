@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
@@ -177,10 +178,7 @@ public final class MainActivity extends Activity
     private TextView tvNote;
     private Button tvStart;
 
-    private View pcStepsHeading;
-    private View pcSteps;
-    private View pcNetwork;
-    private View pcAddress;
+    private View pcHelp;
     private View pcResolution;
     private View pcLock;
     private View pcLockAfter;
@@ -273,7 +271,7 @@ public final class MainActivity extends Activity
         setUpUpdates();
         setUpHome();
         setUpSession();
-        setUpDensity(findViewById(R.id.phone_density), DesktopArt.FOLDABLE);
+        setUpDensity(findViewById(R.id.page_phone), DesktopArt.FOLDABLE);
         setUpDensity(settingsDensity, DesktopArt.SCREEN);
         densityArts.add(homeArt);
         showDensity(false);
@@ -349,10 +347,7 @@ public final class MainActivity extends Activity
         tvNote = findViewById(R.id.tv_note);
         tvStart = findViewById(R.id.tv_start);
 
-        pcStepsHeading = findViewById(R.id.pc_steps_heading);
-        pcSteps = findViewById(R.id.pc_steps);
-        pcNetwork = findViewById(R.id.pc_network);
-        pcAddress = findViewById(R.id.pc_address);
+        pcHelp = findViewById(R.id.pc_help_card);
         pcResolution = findViewById(R.id.pc_resolution);
         pcLock = findViewById(R.id.pc_lock);
         pcLockAfter = findViewById(R.id.pc_lock_after);
@@ -1109,6 +1104,26 @@ public final class MainActivity extends Activity
         return row;
     }
 
+    /** A card folded to its title: a tap shows or hides {@code body}, and brings it into view. */
+    private void foldedCard(int rowId, int title, int bodyId) {
+        View row = row(rowId, R.drawable.ic_info, title);
+        View body = findViewById(bodyId);
+        View arrow = row.findViewById(R.id.row_end);
+        Runnable show = () -> {
+            boolean open = body.getVisibility() == View.VISIBLE;
+            arrow.setRotation(open ? 180 : 0);
+            row.setStateDescription(getString(open ? R.string.card_open : R.string.card_closed));
+        };
+        row.setOnClickListener(v -> {
+            boolean open = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(open ? View.VISIBLE : View.GONE);
+            show.run();
+            if (open) body.post(() -> body.requestRectangleOnScreen(
+                    new Rect(0, 0, body.getWidth(), body.getHeight()), false));
+        });
+        show.run();
+    }
+
     private static void setRowTitle(View row, CharSequence title) {
         ((TextView) row.findViewById(R.id.row_title)).setText(title);
     }
@@ -1188,11 +1203,12 @@ public final class MainActivity extends Activity
 
     // ---- The desktop size ----
 
-    private void setUpDensity(View block, int art) {
-        DesktopArt a = block.findViewById(R.id.density_art);
+    /** The desktop size in {@code page}: its drawing and its choices. */
+    private void setUpDensity(View page, int art) {
+        DesktopArt a = page.findViewById(R.id.density_art);
         a.setMode(art);
         densityArts.add(a);
-        RadioGroup group = block.findViewById(R.id.density);
+        RadioGroup group = page.findViewById(R.id.density);
         densityGroups.add(group);
         group.setOnCheckedChangeListener((g, id) -> {
             if (showingDensity) return;
@@ -1249,6 +1265,7 @@ public final class MainActivity extends Activity
                     }
                 });
         resolutionRow(R.id.tv_resolution, R.drawable.ic_resolution, R.string.resolution_title, DexController.Where.TV);
+        foldedCard(R.id.tv_help, R.string.tv_help_title, R.id.tv_explain);
         tvStart.setOnClickListener(v -> start(Hero.Place.TV));
     }
 
@@ -1325,8 +1342,7 @@ public final class MainActivity extends Activity
             ((TextView) step.findViewById(R.id.step_number)).setText(String.valueOf(i + 1));
             ((TextView) step.findViewById(R.id.step_text)).setText(texts[i]);
         }
-        infoRow(R.id.pc_network, R.drawable.ic_wifi, R.string.pc_network_title);
-        infoRow(R.id.pc_address, R.drawable.ic_info, R.string.pc_address_title);
+        foldedCard(R.id.pc_help, R.string.pc_steps_section, R.id.pc_steps);
         resolutionRow(R.id.pc_resolution, R.drawable.ic_resolution, R.string.resolution_title, DexController.Where.PC);
         switchRow(R.id.pc_audio, R.drawable.ic_volume, R.string.pc_audio_title, R.string.pc_audio_text,
                 PcController.soundOn(this), (b, on) -> {
@@ -1347,43 +1363,11 @@ public final class MainActivity extends Activity
 
     private void refreshPcPage(Hero.Place live, boolean granted) {
         boolean session = live == Hero.Place.PC;
-        pcStepsHeading.setVisibility(session ? View.GONE : View.VISIBLE);
-        pcSteps.setVisibility(session ? View.GONE : View.VISIBLE);
-        // The network is read only while the page shows.
-        if (findViewById(R.id.page_pc).getVisibility() == View.VISIBLE) setRowText(pcNetwork, network());
-        String address;
-        if (!session) {
-            address = getString(R.string.pc_address_idle);
-        } else if (pc.locked()) {
-            address = getString(R.string.pc_notif_locked_text);
-        } else if (pc.port() == 0) {
-            address = getString(R.string.session_starting);
-        } else if (pc.urls().isEmpty()) {
-            address = getString(R.string.pc_no_network);
-        } else {
-            address = String.join("\n", pc.urls()) + "\n" + getString(R.string.hero_pc_pin, pc.pin());
-        }
-        setRowText(pcAddress, address);
+        pcHelp.setVisibility(session ? View.GONE : View.VISIBLE);
         setRowText(pcResolution, resolutionValue(DexController.Where.PC));
         pcNote.setVisibility(!session && !granted ? View.VISIBLE : View.GONE);
         pcStart.setVisibility(session ? View.GONE : View.VISIBLE);
         pcStart.setEnabled(granted);
-    }
-
-    /** The phone on its local network: Wi-Fi or its hotspot, and its address there. */
-    private String network() {
-        List<PcAccess.Local> all = PcAccess.addresses();
-        if (all.isEmpty()) return getString(R.string.pc_network_none);
-        PcAccess.Local first = all.get(0);
-        String ip = first.address().getHostAddress();
-        switch (PcAccess.rank(first.interfaceName())) {
-            case 0:
-                return getString(R.string.pc_network_wifi, ip);
-            case 1:
-                return getString(R.string.pc_network_hotspot, ip);
-            default:
-                return getString(R.string.pc_network_other, first.interfaceName(), ip);
-        }
     }
 
     /** The lock code of DeX on a computer: set twice, saved only as a hash; or turned off. */
@@ -1488,6 +1472,7 @@ public final class MainActivity extends Activity
         carSourceAction.setVisibility(View.VISIBLE);
         carSourceAction.setText(R.string.car_source_action);
         carSourceAction.setOnClickListener(v -> whenAllowed(updater::reinstallFromPlay));
+        foldedCard(R.id.other_help, R.string.other_help_title, R.id.other_how);
     }
 
     private void refreshOtherPage() {
