@@ -87,7 +87,6 @@
     <string name="hero_tv_text">The phone is free. The touchpad moves the pointer on the TV.</string>
     <string name="hero_mirror_text">The TV shows this phone\'s screen.</string>
     <string name="hero_pc_waiting_text">On a computer on the same network, open this address in Chrome or Edge. The first time, the browser warns about the certificate: choose Advanced, then Proceed. Then type the PIN.</string>
-    <string name="hero_pc_pin">PIN %1$s</string>
     <string name="hero_pc_asking_text">It typed the right PIN. Allow it only if it is your own computer.</string>
     <string name="hero_pc_text">That computer sees DeX and controls it with its mouse and keyboard.</string>
     <string name="hero_pc_dropped_text">Connection lost. Waiting for the computer to come back…</string>
@@ -149,24 +148,21 @@
     <string name="resolution_title">Resolution</string>
     <string name="resolution_auto_short_tv">Auto · 1080p</string>
     <string name="tv_next_time">Separate desktop and TV audio apply the next time you start on the TV. Resolution changes now.</string>
-    <string name="tv_choose_first">Choose a TV above to start.</string>
+    <string name="tv_choose_first">Choose a TV below to start.</string>
     <string name="tv_art_separate_description">Drawing: a TV showing a desktop while the phone beside it shows its own home screen</string>
     <string name="tv_art_mirror_description">Drawing: a TV showing the same screen as the phone beside it</string>
 
     <!-- The computer page. -->
     <string name="pc_steps_section">How to connect</string>
+    <string name="tv_help_title">How it works</string>
+    <string name="other_help_title">How to start</string>
+    <!-- A card folded to its title, read out by a screen reader. -->
+    <string name="card_open">Expanded</string>
+    <string name="card_closed">Collapsed</string>
     <string name="pc_step_1">Connect the computer to the same Wi-Fi as this phone, or to the phone\'s hotspot.</string>
     <string name="pc_step_2">Tap Start on computer. This phone shows an address and a PIN.</string>
     <string name="pc_step_3">Open the address in Chrome or Edge. The first time, the browser warns about the certificate: choose Advanced, then Proceed.</string>
     <string name="pc_step_4">Type the PIN, then tap Allow on this phone.</string>
-    <string name="pc_details_section">Connection details</string>
-    <string name="pc_network_title">This phone on the network</string>
-    <string name="pc_network_wifi">Wi-Fi · %1$s</string>
-    <string name="pc_network_hotspot">Hotspot · %1$s</string>
-    <string name="pc_network_other">%1$s · %2$s</string>
-    <string name="pc_network_none">No network. Turn on Wi-Fi or the hotspot</string>
-    <string name="pc_address_title">Address and PIN</string>
-    <string name="pc_address_idle">New each time you start: a new port, and a PIN shown only here</string>
     <string name="pc_options_section">On the computer</string>
     <string name="pc_audio_title">Computer audio</string>
     <string name="pc_audio_text">Plays in the computer\'s browser. This phone stays muted meanwhile</string>

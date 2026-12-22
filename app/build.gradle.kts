@@ -37,8 +37,8 @@ android {
         targetSdk = 35
         // Version rule: v1.xx.yy, xx = PR number, yy = commit number within the PR.
         // versionCode = xx * 100 + yy.
-        versionCode = 1104
-        versionName = "1.11.04"
+        versionCode = 1105
+        versionName = "1.11.05"
     }
 
     buildTypes {

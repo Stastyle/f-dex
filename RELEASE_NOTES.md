@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.05
+
+- TV, Computer and This screen: **Start** sits right under the drawing.
+- The explanations (How to connect, How it works, How to start) are folded into a card at the bottom of the page; tap it to read them.
+- The Computer page no longer has the Connection details card; the address and PIN show on the session screen.
+
 ## v1.11.04
 
 - A new look: midnight navy with cyan actions, outline icons, large touch targets, and every control read out by TalkBack.
