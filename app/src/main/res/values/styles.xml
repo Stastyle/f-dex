@@ -47,6 +47,11 @@
         <item name="android:textColor">@color/primary</item>
         <item name="android:textSize">15sp</item>
     </style>
+    <!-- End session: red-tinted, so it is not taken for the way on. -->
+    <style name="FDex.Button.Danger">
+        <item name="android:background">@drawable/btn_danger</item>
+        <item name="android:textColor">@color/danger_text</item>
+    </style>
     <!-- The small action at the end of a setup step. -->
     <style name="FDex.Button.Small">
         <item name="android:background">@drawable/btn_primary</item>
@@ -77,6 +82,24 @@
         <item name="android:layout_marginEnd">16dp</item>
         <item name="android:tint">@color/text_secondary</item>
         <item name="android:importantForAccessibility">no</item>
+    </style>
+    <!-- A rounded card of rows. -->
+    <style name="FDex.Card" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+    <!-- The heading over a card. -->
+    <style name="FDex.Text.Heading" parent="FDex.Text.Section">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">20dp</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:accessibilityHeading">true</item>
     </style>
     <style name="FDex.Divider" parent="">
         <item name="android:layout_width">match_parent</item>

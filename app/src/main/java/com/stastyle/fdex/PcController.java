@@ -118,6 +118,8 @@ final class PcController {
     /** The computer the phone is asking about; null when not asking. */
     private Visitor asking;
     private String lastError;
+    /** When the computer showing DeX began to (elapsedRealtime). */
+    private long since;
     /** When the phone was last found locked (0 while it is in use). */
     private long lockedSince;
     private volatile long lastInput;
@@ -163,6 +165,22 @@ final class PcController {
     /** Why the server last stopped on its own or failed to start; null if it did not. */
     String lastError() {
         return lastError;
+    }
+
+    /** Forgets the last failure: the user has seen it and moved on. */
+    void clearError() {
+        lastError = null;
+    }
+
+    /** When the computer showing DeX began to (elapsedRealtime); 0 if none does. */
+    long since() {
+        return session != null ? since : 0;
+    }
+
+    /** True while the phone's sound plays in the computer's browser, with the phone silent. */
+    boolean soundThere() {
+        PcSession s = session;
+        return s != null && s.soundPlaying();
     }
 
     /** The port, once the server listens; 0 before. */
@@ -596,6 +614,7 @@ final class PcController {
         session = s;
         v.session = s;
         lastInput = SystemClock.elapsedRealtime();
+        since = lastInput;
         s.attach(v.link, token, v.size, v.sound);
         setState(State.ON);
     }

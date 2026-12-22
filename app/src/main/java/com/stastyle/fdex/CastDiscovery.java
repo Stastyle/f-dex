@@ -50,6 +50,8 @@ final class CastDiscovery {
 
     private static final String TAG = FdexDisplayService.TAG;
     private static final int CONNECT_TIMEOUT_MS = 400;
+    /** A device known to be there gets longer to answer than one searched for. */
+    private static final int ANSWER_TIMEOUT_MS = 1200;
     private static final int THREADS = 64;
     /** Cellular and virtual interfaces: nothing to cast to there. */
     private static final String[] SKIPPED = {"rmnet", "ccmni", "v4-", "dummy", "tun", "ipsec", "lo", "ifb"};
@@ -90,6 +92,16 @@ final class CastDiscovery {
         pool.shutdownNow();
         Log.i(TAG, "cast scan found " + found);
         return found;
+    }
+
+    /** Whether {@code host}'s Cast port answers: quick, without asking its name. */
+    static boolean answers(String host) {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, CastChannel.PORT), ANSWER_TIMEOUT_MS);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** A device at {@code host} if its Cast port answers, else null. */

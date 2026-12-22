@@ -10,6 +10,7 @@ import android.media.projection.MediaProjection;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.Surface;
@@ -92,6 +93,8 @@ final class CastController {
     private String lastError;
     private String deviceName;
     private Session session;
+    /** When the TV began to show the cast (elapsedRealtime). */
+    private long since;
 
     private CastController(Context app) {
         this.app = app;
@@ -127,6 +130,22 @@ final class CastController {
 
     String deviceName() {
         return deviceName;
+    }
+
+    /** Forgets the last failure: the user has seen it and moved on. */
+    void clearError() {
+        lastError = null;
+    }
+
+    /** When the TV began to show the cast (elapsedRealtime); 0 unless it does. */
+    long since() {
+        return state == State.ON ? since : 0;
+    }
+
+    /** True while the phone's sound goes to the TV: asked for, and the stream has it. */
+    boolean sound() {
+        Session s = session;
+        return state == State.ON && s != null && s.hasSound();
     }
 
     void addListener(Listener l) {
@@ -170,6 +189,7 @@ final class CastController {
         if (s != session) return;
         Log.i(TAG, "casting to " + deviceName + " (" + s.host + ")");
         prefs(app).edit().putString(PREF_HOST, s.host).putString(PREF_NAME, deviceName).apply();
+        since = SystemClock.elapsedRealtime();
         setState(State.ON);
     }
 
@@ -298,6 +318,10 @@ final class CastController {
 
         private synchronized boolean isClosed() {
             return closed;
+        }
+
+        synchronized boolean hasSound() {
+            return audio != null;
         }
 
         void run() {

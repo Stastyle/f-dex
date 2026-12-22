@@ -26,12 +26,12 @@ F-Dex does not reimplement DeX. One UI already ships the DeX desktop; F-Dex only
 ## Usage
 
 1. Open F-Dex. Until Shizuku is ready, a **Set up once** card lists what is left: start Shizuku (**Open**, or **Get** if it is not installed), **Allow** F-Dex in it, and **Add** the DeX button to quick settings.
-2. Tap **On this screen** (or the **DeX** tile).
+2. Tap **Start on this screen** (or the **DeX** tile). On the open Fold, **This screen** is ticked on the left and **Start on this screen** is on the right.
 3. The first time, Android asks which app shows the desktop: pick **One UI Home**, then **Always**. It does not ask again.
-4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back.
-5. To end DeX, tap **Stop DeX**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
+4. Swipe home to use the phone; DeX keeps running in the background. Tap the notification, or **Back to DeX** in the app, to go back. While DeX runs, the app shows the session: where it is, for how long, and its display, resolution, desktop size and sound, each marked as a setting or as measured now.
+5. To end DeX, tap **End session**, the tile, or **Stop** in the notification. Open windows move to the phone screen and come back the next time DeX starts.
 
-The **Settings** card sets the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV, in the car and on a computer), the resolution DeX is laid out for on a computer, on the TV and in the car, each on its own (Automatic, 720p, 900p, 1080p, 1440p or 2160p: more lines fit more on the screen, with smaller text and icons; the picture keeps the screen's own pixels, so it stays sharp, and the desktop size zooms on top), the sound on the TV, whether the TV gets its own DeX desktop, and whether the sound plays on the computer; it also adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there. **How it works** explains it all in the app.
+Each place has its own page with its settings: **This screen** the desktop size (Tiny, Small, Normal, Large; a new size applies at once, also on the TV, in the car and on a computer; folded, it is in **Settings**), **TV** the receiver, a separate desktop, the TV audio and the resolution, **Computer** the resolution, audio, shared clipboard, lock code and idle timeout, and **Other devices** the resolution in the car. The resolution is set on its own for each (Automatic, 720p, 900p, 1080p, 1440p or 2160p: more lines fit more on the screen, with smaller text and icons; the picture keeps the screen's own pixels, so it stays sharp, and the desktop size zooms on top). The gear opens **Settings**: it adds the **DeX** and **Cast** buttons to quick settings and shows whether they are there, and has **Updates**, **How it works** (it explains it all in the app) and the version. Folded, the app shows one of these at a time; open, two panes: the places on the left and the page of the one ticked on the right.
 
 Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**.
 
@@ -39,20 +39,20 @@ Long-press the F-Dex icon for shortcuts: **DeX**, **DeX on TV** and **Touchpad**
 
 F-Dex looks for a newer release on GitHub when it opens, at most every 12 hours; **Updates** in Settings shows when it last looked and checks now. When there is one, a card at the top offers **Update**, **What's new** and **Later**. **Update** downloads the APK, checks it (GitHub's SHA-256, the package, a higher version, the same signing key), and hands it to Android's installer, which asks before installing it (Play Protect may also offer to scan it first). The first time, Android asks to allow F-Dex to install apps. Stas App Hub keeps working as well.
 
-Android Auto lists only apps that Android records as installed by the Play Store. F-Dex's updates keep that mark. After an install from GitHub or a store app, Settings shows **Android Auto**: **Install again** reinstalls the same version marked as from Play, and Android Auto lists F-Dex.
+Android Auto lists only apps that Android records as installed by the Play Store. F-Dex's updates keep that mark. After an install from GitHub or a store app, **Other devices** shows **Android Auto**: **Install again** reinstalls the same version marked as from Play, and Android Auto lists F-Dex.
 
 ### Casting to a Chromecast over the hotspot
 
 1. Turn on the phone's mobile hotspot and connect the Chromecast to it (or have both on the same Wi-Fi).
-2. Tap **On the TV** in the app (or the **Cast** tile). With DeX open on the phone, **Show it on the TV** moves it there.
-3. F-Dex connects straight to the last Chromecast if it is there. Otherwise a sheet lists the Chromecasts as they answer, the last one used marked; tap one. If none answers, **Search again** or **Enter an address**. **Another device…** always opens the list.
+2. Tap **TV** in the app. **Receiver** shows the Chromecast chosen last and whether it answers; **Start on TV** is enabled once it is ready (the **Cast** tile starts at once). With DeX open on the phone, **Show it on the TV** moves it there.
+3. F-Dex connects straight to the last Chromecast if it is there. Tap **Receiver** to choose another: a sheet lists the Chromecasts as they answer, the last one used marked; tap one. If none answers, **Search again** or **Enter an address**. **Another device…** always opens the list.
 4. Android asks to allow screen capture: choose **Entire screen**. With Shizuku running, F-Dex allows this once through Shizuku so Android stops asking.
 5. The TV shows its own DeX desktop at 1920x1080, and the phone goes back to its normal screen.
 6. To control DeX on the TV, tap **Touchpad** in the app or in the notification: the phone becomes a touchpad and keyboard (see below).
-7. **Sound on the TV** sends the phone's media sound too (Android asks for the microphone permission for this; only playback is captured, never the microphone).
-8. To end casting, tap **Stop casting** in the app or the touchpad's menu, the tile, or **Stop** in the notification. If casting started DeX, DeX ends with it and its windows move to the phone screen.
+7. **TV audio** sends the phone's media sound too (Android asks for the microphone permission for this; only playback is captured, never the microphone).
+8. To end casting, tap **End session** in the app or the touchpad's menu, the tile, or **Stop** in the notification. If casting started DeX, DeX ends with it and its windows move to the phone screen.
 
-Without Shizuku, or with **Separate DeX on the TV** turned off, the TV mirrors the phone's screen instead.
+Without Shizuku, or with **Separate desktop** turned off, the TV mirrors the phone's screen instead.
 
 The touchpad:
 
@@ -64,22 +64,22 @@ The touchpad:
 ### DeX on a computer
 
 1. Have the computer on the same network as the phone: the same Wi-Fi, or the phone's hotspot.
-2. Tap **On a computer** in the app. The card shows an address (such as `https://192.168.1.20:47213`) and a 6-digit PIN. The PIN shows only in the app, not in the notification.
+2. Tap **Computer** in the app, then **Start on computer**. The app shows an address (such as `https://192.168.1.20:47213`) and a 6-digit PIN. The PIN shows only in the app, not in the notification.
 3. Open the address in Chrome or Edge on the computer. The first time, the browser warns about the phone's certificate: choose **Advanced**, then **Proceed**.
 4. Type the PIN, then tap **Allow** on the phone.
 5. DeX fills the browser window, with nothing on top of it. Mouse, wheel and keyboard work as on a DeX monitor; the keyboard types in the computer's language, Hebrew too. **F11** shows it full screen and also keeps keys such as Esc and Alt+Tab in DeX.
-6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. Turn off **Sound on the computer** in Settings to keep the sound on the phone. Browsers start sound only after a click or a key on the page.
+6. The phone's sound (music, videos, games) plays on the computer, and the phone stays silent. Turn off **Computer audio** on the Computer page to keep the sound on the phone. Browsers start sound only after a click or a key on the page.
 7. Files: drag files from the computer onto DeX (or copy them and press Ctrl+V in DeX) to save them on the phone, in Download/F-Dex. To send files from the phone, share them to **Send to computer**: the computer's browser downloads them at once.
-8. **Shared clipboard** (Settings, on by default): text copied in DeX pastes on the computer, and text copied on the computer pastes in DeX with Ctrl+V. Not while the computer is locked, and never a password.
-9. To end it, tap **Stop** on the phone (card or notification).
-10. Optional: **Lock code on a computer** in Settings (4 to 6 digits). Once the computer is left alone for the minutes set in **Lock after** (5 by default), its browser hides DeX until the code is typed there; DeX and its sound go on meanwhile. Five wrong codes end DeX on that computer, and it needs a new PIN and your **Allow** to come back.
+8. **Shared clipboard** (on the Computer page, on by default): text copied in DeX pastes on the computer, and text copied on the computer pastes in DeX with Ctrl+V. Not while the computer is locked, and never a password.
+9. To end it, tap **End session** on the phone, or **Stop** in the notification.
+10. Optional: **Lock code** on the Computer page (4 to 6 digits). Once the computer is left alone for the minutes set in **Idle timeout** (5 by default), its browser hides DeX until the code is typed there; DeX and its sound go on meanwhile. Five wrong codes end DeX on that computer, and it needs a new PIN and your **Allow** to come back.
 
 Safety: it is off until you start it; it listens on a random five-digit port, a new one on every start and once a day (a computer showing DeX follows it by itself, at a moment it is left alone); the PIN is new every time, shows only in the app, and five wrong ones lock it; the phone asks before a computer gets in; one computer at a time, only from the phone's own Wi-Fi or hotspot subnet; everything is encrypted (TLS); and it stops by itself when the phone stays locked a long while unused. A reload or a short drop reconnects by itself, without the PIN, for 30 seconds.
 
 ### DeX in Android Auto
 
 1. Android Auto shows apps that do not come from Google Play only with its developer setting: in Android Auto's settings, tap the version 10 times, then in the menu's **Developer settings** turn on **Unknown sources**.
-2. Connect the phone to the car and open **F-Dex** in the car's app list. DeX starts and fills the car's screen. The desktop size setting on the phone sets how big it looks there (Normal is bigger than Android Auto's own density, which looks tiny from the driver's seat), and **Resolution in the car** how much fits: 1080p, for one, fits about 1.7 times as much as Automatic on a 645-line car screen.
+2. Connect the phone to the car and open **F-Dex** in the car's app list. DeX starts and fills the car's screen. The desktop size setting on the phone sets how big it looks there (Normal is bigger than Android Auto's own density, which looks tiny from the driver's seat), and **Resolution in the car** (on **Other devices**) how much fits: 1080p, for one, fits about 1.7 times as much as Automatic on a 645-line car screen.
 3. Tap to click, swipe to scroll. A swipe scrolls the window in front, or the window you last tapped in, and a quick swipe keeps going a moment. An icon on the taskbar or in the apps list opens with one tap; an icon on the desktop takes a double tap (or a second tap: the first selects it). If a swipe does nothing, tap the arrows button on the right first.
 4. DeX fills the car's screen, and nothing shows over it: Android Auto insists on two buttons at the right, one at the top and the arrows one at the bottom (it wants that before it passes on swipes), and both are clear, with no icon. For a few seconds after a touch, while Android Auto keeps them there, a tap on those two spots does not reach DeX; if a swipe does nothing, tap the bottom right corner first. To stop DeX, tap **Stop** on the phone, in F-Dex or its notification. Another app on the car's screen leaves DeX running unseen; open F-Dex again to see it.
 
@@ -122,7 +122,7 @@ DeX in Android Auto:
 
 Updates:
 
-- **Updater** reads the newest release from GitHub's API (`releases/latest`), keeps it, and offers it when its tag (`v1.xx.yy`) is a higher version code than the app's. It downloads the APK to the app's cache, checks the SHA-256 GitHub lists for it, the package name, the version and the signing key, and hands it to Android's installer screen (`ACTION_INSTALL_PACKAGE`, the file lent through **UpdateFiles**) with `com.android.vending` as the installer to record. Android keeps that name because F-Dex does not hold `INSTALL_PACKAGES`, and Android Auto lists only apps installed by Play and not by the shell; so neither a `PackageInstaller` session of F-Dex's own nor Shizuku. **MainActivity** shows the screen and gets its result. The same path reinstalls the running APK for **Android Auto** in Settings.
+- **Updater** reads the newest release from GitHub's API (`releases/latest`), keeps it, and offers it when its tag (`v1.xx.yy`) is a higher version code than the app's. It downloads the APK to the app's cache, checks the SHA-256 GitHub lists for it, the package name, the version and the signing key, and hands it to Android's installer screen (`ACTION_INSTALL_PACKAGE`, the file lent through **UpdateFiles**) with `com.android.vending` as the installer to record. Android keeps that name because F-Dex does not hold `INSTALL_PACKAGES`, and Android Auto lists only apps installed by Play and not by the shell; so neither a `PackageInstaller` session of F-Dex's own nor Shizuku. **MainActivity** shows the screen and gets its result. The same path reinstalls the running APK for **Android Auto** on **Other devices**.
 
 Everything stays at the shell/ADB permission level: no root, no system app, no SELinux changes.
 

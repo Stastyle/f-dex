@@ -3,28 +3,38 @@
     <color name="ic_launcher_background">#10213F</color>
     <color name="accent">#4FC3F7</color>
 
-    <!-- Light; the dark ones are in values-night. -->
-    <color name="bg">#F2F5F9</color>
-    <color name="card">#FFFFFF</color>
-    <color name="card_stroke">#E1E6EE</color>
-    <color name="hero_top">#DDEFFC</color>
-    <color name="text">#10213F</color>
-    <color name="text_secondary">#5A667A</color>
-    <color name="primary">#0E7BC4</color>
-    <color name="on_primary">#FFFFFF</color>
-    <color name="secondary_fill">#E7EDF5</color>
-    <color name="disabled_fill">#E3E6EB</color>
-    <color name="disabled_text">#A0A8B5</color>
-    <color name="ripple">#290E7BC4</color>
-    <color name="dot_off">#8A94A6</color>
-    <color name="dot_busy">#F2A100</color>
-    <color name="dot_on">#1E9E57</color>
-    <color name="warning_bg">#FFF3DC</color>
-    <color name="warning_text">#7A4B00</color>
-    <color name="error">#C62828</color>
-    <color name="chip_on_bg">#DCF2E5</color>
-    <color name="chip_on_text">#1B7041</color>
-    <color name="pad">#E6EBF2</color>
-    <color name="pad_dots">#C3CCD9</color>
+    <!-- Midnight navy, always: the app has one dark look. -->
+    <color name="bg">#0B1424</color>
+    <color name="card">#14203A</color>
+    <color name="card_stroke">#21304E</color>
+    <color name="hero_top">#1B3562</color>
+    <color name="text">#EAF1FB</color>
+    <color name="text_secondary">#A6B3C8</color>
+    <color name="primary">#4FC3F7</color>
+    <color name="on_primary">#0B1424</color>
+    <color name="secondary_fill">#22304D</color>
+    <color name="disabled_fill">#1C2840</color>
+    <color name="disabled_text">#66738B</color>
+    <color name="ripple">#334FC3F7</color>
+    <color name="dot_off">#6E7A90</color>
+    <color name="dot_busy">#FFC24A</color>
+    <color name="dot_on">#3DDC84</color>
+    <color name="warning_bg">#3A2D12</color>
+    <color name="warning_text">#FFD58A</color>
+    <color name="error">#FF8A80</color>
+    <color name="chip_on_bg">#173A2A</color>
+    <color name="chip_on_text">#7CE0A6</color>
+    <color name="pad">#101A2E</color>
+    <color name="pad_dots">#26344F</color>
     <color name="scrim">#80000000</color>
+    <!-- A chosen destination: a cyan wash and outline. -->
+    <color name="selected_fill">#1A3550</color>
+    <color name="selected_stroke">#4FC3F7</color>
+    <!-- End session: red-tinted, never the main colour. -->
+    <color name="danger_fill">#3A1C24</color>
+    <color name="danger_stroke">#7A3340</color>
+    <color name="danger_text">#FF9A9A</color>
+    <!-- The pictures of the desktop. -->
+    <color name="art_frame">#2B3A57</color>
+    <color name="art_frame_edge">#5B6E91</color>
 </resources>

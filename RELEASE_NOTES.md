@@ -2,6 +2,16 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.04
+
+- A new look: midnight navy with cyan actions, outline icons, large touch targets, and every control read out by TalkBack.
+- Home: **Start on this screen**, and **Use another screen** with **TV**, **Computer** and **Other devices**. Each opens its own page with its settings and its own Start. The gear opens Settings (quick settings buttons, updates, How it works, the version); folded, the desktop size is there too.
+- On the open Fold, two panes: the places on the left (the one picked is ticked) and its page on the right, with the desktop size and a drawing of it on **This screen**. The place picked stays through folding and turning.
+- TV page: the receiver chosen last and whether it answers (tap it to choose another), Separate desktop, TV audio, Resolution (Automatic shows as Auto · 1080p), and what a separate desktop and a mirror are. **Start on TV** waits until the receiver answers.
+- Computer page: the steps, the phone's network and address, the address and PIN while it waits, resolution, audio, shared clipboard, lock code and idle timeout.
+- Other devices: the resolution in the car, and Android Auto's **Install again**.
+- The session screen: Connecting with **Cancel**, and Connected only once it is; where DeX is, for how long, and its display, resolution, desktop, stream, audio and size, each marked as a setting, measured, or fixed. **Session settings** and **End session**. A failure offers **Try again** (or **Reconnect**) and **Choose another screen**. A second tap on a start does not start it twice.
+
 ## v1.11.03
 
 - Files from the phone to a computer showing DeX: share them to **Send to computer** (in the share sheet only while a computer shows DeX), and the computer's browser downloads them at once. Shared text goes on the computer's clipboard.

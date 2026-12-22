@@ -15,6 +15,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -28,22 +31,29 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import rikka.shizuku.Shizuku;
 
 /**
- * The main screen: a card with where DeX is and what to do next, the one-time Shizuku setup
- * while it is needed, a newer version when there is one, and the settings.
+ * The main screen. Folded, one column at a time: home (start here, or pick another screen), the
+ * page of one place, the settings, or the session. Open, two panes: the places (or the session)
+ * on the left, and the page of the one chosen on the right. The one-time Shizuku setup and a
+ * newer version show at the top of home while they are needed.
  */
 public final class MainActivity extends Activity
         implements DexController.Listener, CastController.Listener, PcController.Listener, Updater.Listener {
@@ -53,34 +63,134 @@ public final class MainActivity extends Activity
     private static final int REQ_SHIZUKU = 8;
     private static final int REQ_AUDIO = 9;
     private static final int REQ_INSTALL = 10;
+    /** From this width on, two panes. */
+    private static final int WIDE_DP = 600;
+    /** A second tap on a start within this long is the same tap. */
+    private static final long LAUNCH_GAP_MS = 1500;
+    private static final String KEY_SELECTED = "selected";
+    private static final String KEY_PAGE = "page";
+    private static final String KEY_SETTINGS = "settings";
+    private static final String KEY_SESSION_SETTINGS = "session_settings";
+    private static final String KEY_WIDE = "wide";
     /** The desktop size segments, left to right (see {@link Hero#SEGMENT_LEVELS}). */
     private static final int[] SEGMENT_IDS = {
             R.id.density_tiny, R.id.density_small, R.id.density_normal, R.id.density_large};
-    private static final int[] SEGMENT_HINTS = {
-            R.string.density_hint_tiny, R.string.density_hint_small, R.string.density_hint_normal,
-            R.string.density_hint_large};
+    private static final int[] SEGMENT_NAMES = {
+            R.string.density_tiny, R.string.density_small, R.string.density_normal, R.string.density_large};
     /** The resolution names, as in {@link Resolution#LINES}; Automatic's depends on the screen. */
     private static final int[] RESOLUTION_NAMES = {0, R.string.resolution_720, R.string.resolution_900,
             R.string.resolution_1080, R.string.resolution_1440, R.string.resolution_2160};
+    private static final int[] PAGES = {
+            R.id.page_phone, R.id.page_tv, R.id.page_pc, R.id.page_other, R.id.page_settings};
+
+    /** Whether the TV chosen last answers. */
+    private enum Receiver { NONE, CHECKING, READY, MISSING }
 
     private DexController dex;
     private CastController cast;
     private PcController pc;
     private Updater updater;
+    private SharedPreferences castPrefs;
+
+    private boolean wide;
+    /** The place picked: ticked on the open phone; folded, the page last opened. */
+    private Hero.Place selected = Hero.Place.PHONE;
+    /** Folded: the page of {@link #selected} instead of home. */
+    private boolean pageOpen;
+    private boolean settingsOpen;
+    /** Folded: the session's settings instead of the session. */
+    private boolean sessionSettings;
+    /** The mode shown last; null before the first. */
+    private Hero.Mode lastMode;
+    private int shownPage;
+    private Receiver receiver = Receiver.NONE;
+    /** Counts the receiver checks; the answer of one that is no longer the latest is dropped. */
+    private int receiverCheck;
+    private long lastLaunch;
+    /** True while the desktop size choices are set from the saved one, not by the user. */
+    private boolean showingDensity;
+    /** When the session shown began (elapsedRealtime). */
+    private long elapsedBase;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable tick = this::tick;
+    /** Sent to allow installing apps: what to install on coming back, if it was allowed. */
+    private Runnable installWhenAllowed;
+
+    private View back;
+    private View logo;
+    private View settingsButton;
+    private TextView headerTitle;
+    private View homeScroll;
+    private View sessionScroll;
+    private View paneDivider;
+    private ScrollView detailScroll;
+    private TextView detailTitle;
+
     private View setup;
-    private View heroDot;
-    private TextView heroStatus;
-    private TextView heroTitle;
-    private TextView heroPin;
-    private TextView heroText;
-    private TextView heroError;
-    private Button heroPrimary;
-    private Button heroSecondary;
-    private Button heroThird;
-    private Button heroLink;
-    private TextView densityHint;
-    private Switch separate;
-    private TextView separateText;
+    private DesktopArt homeArt;
+    private View homeCaption;
+    private Button homeStart;
+    private View homeNote;
+    private TextView homeSection;
+    private View destPhone;
+    private View destTv;
+    private View destPc;
+    private Button destOther;
+
+    private View sessionDot;
+    private TextView sessionStatus;
+    private TextView sessionTitle;
+    private TextView sessionText;
+    private TextView sessionError;
+    private DesktopArt sessionArt;
+    private View sessionPinCard;
+    private TextView sessionUrls;
+    private TextView sessionPin;
+    private View sessionTime;
+    private TextView sessionElapsed;
+    private View sessionDetails;
+    private View detailDisplay;
+    private View detailResolution;
+    private View detailDesktop;
+    private View detailStream;
+    private View detailAudio;
+    private View detailSize;
+    private Button sessionPrimary;
+    private Button sessionSecondary;
+    private Button sessionThird;
+    private Button sessionSettingsButton;
+    private Button sessionEnd;
+    private View sessionOther;
+
+    private final List<RadioGroup> densityGroups = new ArrayList<>();
+    private final List<DesktopArt> densityArts = new ArrayList<>();
+    private View settingsDensity;
+    private Button phoneStart;
+    private View phoneNote;
+
+    private DesktopArt tvArt;
+    private TextView tvExplain;
+    private View tvReceiver;
+    private View tvSeparate;
+    private Switch tvSeparateSwitch;
+    private View tvResolution;
+    private TextView tvNote;
+    private Button tvStart;
+
+    private View pcStepsHeading;
+    private View pcSteps;
+    private View pcNetwork;
+    private View pcAddress;
+    private View pcResolution;
+    private View pcLock;
+    private View pcLockAfter;
+    private View pcNote;
+    private Button pcStart;
+
+    private View carResolution;
+    private View carSource;
+    private Button carSourceAction;
+
     private TextView chipDex;
     private TextView chipCast;
     private View updateCard;
@@ -91,12 +201,9 @@ public final class MainActivity extends Activity
     private Button updateNow;
     private Button updateWhatsNew;
     private Button updateLater;
+    private View updatesRow;
     private TextView updatesText;
     private Button updatesAction;
-    private View carSource;
-    private Button carSourceAction;
-    /** Sent to allow installing apps: what to install on coming back, if it was allowed. */
-    private Runnable installWhenAllowed;
 
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> {
         runOnUiThread(this::refresh);
@@ -107,6 +214,10 @@ public final class MainActivity extends Activity
             (code, result) -> runOnUiThread(this::refresh);
     private final SharedPreferences.OnSharedPreferenceChangeListener tilesChanged =
             (prefs, key) -> refresh();  // the setup step and the chips
+    private final SharedPreferences.OnSharedPreferenceChangeListener castPrefsChanged = (prefs, key) -> {
+        if (CastController.PREF_HOST.equals(key)) checkReceiver();
+        refresh();
+    };
 
     /** A user-facing line for a failure reason from a DexController, CastController or PcController {@code lastError()}. */
     static String describe(Context c, String reason) {
@@ -141,20 +252,116 @@ public final class MainActivity extends Activity
         cast = CastController.get(this);
         pc = PcController.get(this);
         updater = Updater.get(this);
+        castPrefs = CastController.prefs(this);
+
+        wide = getResources().getConfiguration().screenWidthDp >= WIDE_DP;
+        if (savedInstanceState != null) {
+            try {
+                selected = Hero.Place.valueOf(savedInstanceState.getString(KEY_SELECTED, selected.name()));
+            } catch (IllegalArgumentException ignored) {
+            }
+            pageOpen = savedInstanceState.getBoolean(KEY_PAGE);
+            settingsOpen = savedInstanceState.getBoolean(KEY_SETTINGS);
+            sessionSettings = savedInstanceState.getBoolean(KEY_SESSION_SETTINGS);
+            // Folded from open: the place ticked there opens as its page.
+            if (savedInstanceState.getBoolean(KEY_WIDE, wide) && !wide) pageOpen = selected != Hero.Place.PHONE;
+        }
+
+        findViews();
+        setUpHeader();
+        setUpSteps();
+        setUpUpdates();
+        setUpHome();
+        setUpSession();
+        setUpDensity(findViewById(R.id.phone_density), DesktopArt.FOLDABLE);
+        setUpDensity(settingsDensity, DesktopArt.SCREEN);
+        densityArts.add(homeArt);
+        showDensity(false);
+        setUpTvPage();
+        setUpPcPage();
+        setUpOtherPage();
+        setUpSettingsPage();
+
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        Shizuku.addBinderReceivedListenerSticky(binderReceived);
+        Shizuku.addBinderDeadListener(binderDead);
+        Shizuku.addRequestPermissionResultListener(permissionResult);
+    }
+
+    private void findViews() {
+        back = findViewById(R.id.back);
+        logo = findViewById(R.id.logo);
+        settingsButton = findViewById(R.id.settings);
+        headerTitle = findViewById(R.id.header_title);
+        homeScroll = findViewById(R.id.home_scroll);
+        sessionScroll = findViewById(R.id.session_scroll);
+        paneDivider = findViewById(R.id.pane_divider);
+        detailScroll = findViewById(R.id.detail_scroll);
+        detailTitle = findViewById(R.id.detail_title);
+
         setup = findViewById(R.id.setup);
-        heroDot = findViewById(R.id.hero_dot);
-        heroStatus = findViewById(R.id.hero_status);
-        heroTitle = findViewById(R.id.hero_title);
-        heroPin = findViewById(R.id.hero_pin);
-        heroText = findViewById(R.id.hero_text);
-        heroError = findViewById(R.id.hero_error);
-        heroPrimary = findViewById(R.id.hero_primary);
-        heroSecondary = findViewById(R.id.hero_secondary);
-        heroThird = findViewById(R.id.hero_third);
-        heroLink = findViewById(R.id.hero_link);
-        densityHint = findViewById(R.id.density_hint);
-        separate = findViewById(R.id.separate);
-        separateText = findViewById(R.id.separate_text);
+        homeArt = findViewById(R.id.home_art);
+        homeCaption = findViewById(R.id.home_caption);
+        homeStart = findViewById(R.id.home_start);
+        homeNote = findViewById(R.id.home_note);
+        homeSection = findViewById(R.id.home_section);
+        destPhone = findViewById(R.id.dest_phone);
+        destTv = findViewById(R.id.dest_tv);
+        destPc = findViewById(R.id.dest_pc);
+        destOther = findViewById(R.id.dest_other);
+
+        sessionDot = findViewById(R.id.session_dot);
+        sessionStatus = findViewById(R.id.session_status);
+        sessionTitle = findViewById(R.id.session_title);
+        sessionText = findViewById(R.id.session_text);
+        sessionError = findViewById(R.id.session_error);
+        sessionArt = findViewById(R.id.session_art);
+        sessionPinCard = findViewById(R.id.session_pin_card);
+        sessionUrls = findViewById(R.id.session_urls);
+        sessionPin = findViewById(R.id.session_pin);
+        sessionTime = findViewById(R.id.session_time);
+        sessionElapsed = findViewById(R.id.session_elapsed);
+        sessionDetails = findViewById(R.id.session_details);
+        detailDisplay = findViewById(R.id.detail_display);
+        detailResolution = findViewById(R.id.detail_resolution);
+        detailDesktop = findViewById(R.id.detail_desktop);
+        detailStream = findViewById(R.id.detail_stream);
+        detailAudio = findViewById(R.id.detail_audio);
+        detailSize = findViewById(R.id.detail_size);
+        sessionPrimary = findViewById(R.id.session_primary);
+        sessionSecondary = findViewById(R.id.session_secondary);
+        sessionThird = findViewById(R.id.session_third);
+        sessionSettingsButton = findViewById(R.id.session_settings);
+        sessionEnd = findViewById(R.id.session_end);
+        sessionOther = findViewById(R.id.session_other);
+
+        settingsDensity = findViewById(R.id.settings_density);
+        phoneStart = findViewById(R.id.phone_start);
+        phoneNote = findViewById(R.id.phone_note);
+
+        tvArt = findViewById(R.id.tv_art);
+        tvExplain = findViewById(R.id.tv_explain);
+        tvReceiver = findViewById(R.id.tv_receiver);
+        tvSeparate = findViewById(R.id.tv_separate);
+        tvResolution = findViewById(R.id.tv_resolution);
+        tvNote = findViewById(R.id.tv_note);
+        tvStart = findViewById(R.id.tv_start);
+
+        pcStepsHeading = findViewById(R.id.pc_steps_heading);
+        pcSteps = findViewById(R.id.pc_steps);
+        pcNetwork = findViewById(R.id.pc_network);
+        pcAddress = findViewById(R.id.pc_address);
+        pcResolution = findViewById(R.id.pc_resolution);
+        pcLock = findViewById(R.id.pc_lock);
+        pcLockAfter = findViewById(R.id.pc_lock_after);
+        pcNote = findViewById(R.id.pc_note);
+        pcStart = findViewById(R.id.pc_start);
+
+        carResolution = findViewById(R.id.car_resolution);
+        carSource = findViewById(R.id.car_source);
+
         chipDex = findViewById(R.id.chip_dex);
         chipCast = findViewById(R.id.chip_cast);
         updateCard = findViewById(R.id.update_card);
@@ -165,80 +372,19 @@ public final class MainActivity extends Activity
         updateNow = findViewById(R.id.update_now);
         updateWhatsNew = findViewById(R.id.update_whats_new);
         updateLater = findViewById(R.id.update_later);
-        updatesText = findViewById(R.id.updates_text);
-        updatesAction = findViewById(R.id.updates_action);
-        carSource = findViewById(R.id.car_source);
-        carSourceAction = findViewById(R.id.car_source_action);
+        updatesRow = findViewById(R.id.updates);
+        updatesText = updatesRow.findViewById(R.id.row_text);
+        updatesAction = updatesRow.findViewById(R.id.row_button);
+    }
 
-        setUpSteps();
-        setUpUpdates();
-
-        SharedPreferences castPrefs = CastController.prefs(this);
-        Switch sound = findViewById(R.id.sound);
-        sound.setChecked(castPrefs.getBoolean(CastController.PREF_AUDIO, true));
-        sound.setOnCheckedChangeListener((b, on) -> {
-            castPrefs.edit().putBoolean(CastController.PREF_AUDIO, on).apply();
-            if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
-            }
-            refresh();
-        });
-        findViewById(R.id.sound_row).setOnClickListener(v -> sound.toggle());
-
-        separate.setChecked(castPrefs.getBoolean(CastController.PREF_DEX, true));
-        separate.setOnCheckedChangeListener((b, on) -> castPrefs.edit().putBoolean(CastController.PREF_DEX, on).apply());
-        findViewById(R.id.separate_row).setOnClickListener(v -> {
-            if (separate.isEnabled()) separate.toggle();
-        });
-
-        Switch pcSound = findViewById(R.id.pc_sound);
-        pcSound.setChecked(PcController.soundOn(this));
-        pcSound.setOnCheckedChangeListener((b, on) -> {
-            castPrefs.edit().putBoolean(PcController.PREF_SOUND, on).apply();
-            PcController.get(this).soundChanged();
-        });
-        findViewById(R.id.pc_sound_row).setOnClickListener(v -> pcSound.toggle());
-        Switch pcClip = findViewById(R.id.pc_clip);
-        pcClip.setChecked(PcController.clipOn(this));
-        pcClip.setOnCheckedChangeListener((b, on) -> {
-            castPrefs.edit().putBoolean(PcController.PREF_CLIP, on).apply();
-            PcController.get(this).clipChanged();
-        });
-        findViewById(R.id.pc_clip_row).setOnClickListener(v -> pcClip.toggle());
-        findViewById(R.id.pc_lock_row).setOnClickListener(v -> editLockCode());
-        setUpLockAfter();
-        showLockSetting();
-
-        RadioGroup density = findViewById(R.id.density);
-        int segment = Hero.segment(Density.level(this));
-        density.check(SEGMENT_IDS[segment]);
-        densityHint.setText(SEGMENT_HINTS[segment]);
-        density.setOnCheckedChangeListener((group, id) -> {
-            for (int i = 0; i < SEGMENT_IDS.length; i++) {
-                if (SEGMENT_IDS[i] != id) continue;
-                Density.setLevel(this, Hero.SEGMENT_LEVELS[i]);
-                densityHint.setText(SEGMENT_HINTS[i]);
-            }
-            dex.densityChanged();
-        });
-        setUpResolution(R.id.resolution_pc_row, R.id.resolution_pc, DexController.Where.PC);
-        setUpResolution(R.id.resolution_tv_row, R.id.resolution_tv, DexController.Where.TV);
-        setUpResolution(R.id.resolution_car_row, R.id.resolution_car, DexController.Where.CAR);
-
-        chipDex.setOnClickListener(v -> requestTile(FdexTileService.class,
-                R.string.tile_label, R.drawable.ic_tile, R.string.toast_tile_exists));
-        chipCast.setOnClickListener(v -> requestTile(CastTileService.class,
-                R.string.cast_tile_label, R.drawable.ic_cast, R.string.toast_cast_tile_exists));
-        findViewById(R.id.help_row).setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
-
-        ((TextView) findViewById(R.id.version)).setText(getString(R.string.version, BuildConfig.VERSION_NAME));
-
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
-        Shizuku.addBinderReceivedListenerSticky(binderReceived);
-        Shizuku.addBinderDeadListener(binderDead);
-        Shizuku.addRequestPermissionResultListener(permissionResult);
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString(KEY_SELECTED, selected.name());
+        out.putBoolean(KEY_PAGE, pageOpen);
+        out.putBoolean(KEY_SETTINGS, settingsOpen);
+        out.putBoolean(KEY_SESSION_SETTINGS, sessionSettings);
+        out.putBoolean(KEY_WIDE, wide);
     }
 
     @Override
@@ -249,6 +395,7 @@ public final class MainActivity extends Activity
         pc.addListener(this);
         updater.addListener(this);
         Tiles.prefs(this).registerOnSharedPreferenceChangeListener(tilesChanged);
+        castPrefs.registerOnSharedPreferenceChangeListener(castPrefsChanged);
         if (installWhenAllowed != null) {
             Runnable install = installWhenAllowed;
             installWhenAllowed = null;
@@ -258,6 +405,13 @@ public final class MainActivity extends Activity
         refresh();
         showInstallConfirm();
         syncTiles();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Also back from choosing a TV: the same one again may answer now.
+        checkReceiver();
     }
 
     /** Reads which tiles are in quick settings; the chips follow through {@link #tilesChanged}. */
@@ -273,6 +427,8 @@ public final class MainActivity extends Activity
         pc.removeListener(this);
         updater.removeListener(this);
         Tiles.prefs(this).unregisterOnSharedPreferenceChangeListener(tilesChanged);
+        castPrefs.unregisterOnSharedPreferenceChangeListener(castPrefsChanged);
+        handler.removeCallbacks(tick);
         super.onStop();
     }
 
@@ -291,6 +447,7 @@ public final class MainActivity extends Activity
 
     @Override
     public void onCastStateChanged(CastController.State state) {
+        if (state == CastController.State.OFF) checkReceiver();
         refresh();
     }
 
@@ -305,157 +462,576 @@ public final class MainActivity extends Activity
         showInstallConfirm();
     }
 
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (!goBack()) super.onBackPressed();
+    }
+
+    /** Closes the settings, a page, or a failure; false if there is nothing to close. */
+    private boolean goBack() {
+        Hero.Mode mode = mode();
+        if (settingsOpen) {
+            settingsOpen = false;
+        } else if (!wide && Hero.place(mode) != null && sessionSettings) {
+            sessionSettings = false;
+        } else if (!wide && Hero.place(mode) == null && failure() == null && pageOpen) {
+            pageOpen = false;
+        } else if (Hero.place(mode) == null && failure() != null) {
+            clearErrors();
+        } else {
+            return false;
+        }
+        refresh();
+        return true;
+    }
+
+    private Hero.Mode mode() {
+        return Hero.mode(dex.state(), dex.where(), cast.state(), pc.state(), pc.askingAbout() != null);
+    }
+
+    /** The last failure, while nothing runs; null if none. */
+    private String failure() {
+        return firstNonNull(cast.lastError(), pc.lastError(), dex.lastError());
+    }
+
+    /** Where the last failure was. */
+    private Hero.Place failedPlace() {
+        if (cast.lastError() != null) return Hero.Place.TV;
+        if (pc.lastError() != null) return Hero.Place.PC;
+        return dex.where() == DexController.Where.CAR ? Hero.Place.OTHER : Hero.Place.PHONE;
+    }
+
+    private void clearErrors() {
+        cast.clearError();
+        pc.clearError();
+        dex.clearError();
+    }
+
     private void refresh() {
-        boolean running = ShizukuLink.binderReady();
         boolean granted = ShizukuLink.granted();
-        refreshSetup(running, granted);
-        refreshHero(granted);
-        separate.setEnabled(granted);
-        separateText.setText(granted ? R.string.separate_text : R.string.separate_text_setup);
+        Hero.Mode mode = mode();
+        if (lastMode == Hero.Mode.IDLE && mode != Hero.Mode.IDLE) started();
+        lastMode = mode;
+        Hero.Place live = Hero.place(mode);
+        // A failure stays until something starts, or the user moves on.
+        String error = live == null ? failure() : null;
+        Hero.Place failed = error == null ? null : failedPlace();
+        Hero.Place shown = live != null ? live : failed;
+        if (shown == null || wide) sessionSettings = false;
+
+        refreshSetup(ShizukuLink.binderReady(), granted);
+        refreshPanes(live, shown);
+        refreshHome(granted);
+        if (shown != null) {
+            refreshSession(mode, live, failed, error, granted);
+        } else {
+            handler.removeCallbacks(tick);
+        }
+        refreshPhonePage(live, granted);
+        refreshTvPage(live, granted);
+        refreshPcPage(live, granted);
+        refreshOtherPage();
         refreshChips();
         refreshUpdate();
     }
 
-    // ---- The top card ----
+    /** Something began to run: older failures elsewhere are past, and the session shows. */
+    private void started() {
+        if (cast.state() == CastController.State.OFF) cast.clearError();
+        if (pc.state() == PcController.State.OFF) pc.clearError();
+        if (dex.state() == DexController.State.OFF) dex.clearError();
+        pageOpen = false;
+    }
 
-    private void refreshHero(boolean granted) {
-        Hero.Mode mode = Hero.mode(dex.state(), dex.where(), cast.state(), pc.state(), pc.askingAbout() != null);
-        String tv = castName();
-        String pin = null;
-        int dot;
-        switch (mode) {
-            case DEX_STARTING:
-                dot = R.color.dot_busy;
-                heroStatus.setText(R.string.hero_status_starting);
-                heroTitle.setText(R.string.hero_starting_title);
-                heroText.setText(R.string.hero_starting_text);
+    /** Runs {@code start} unless a start was just tapped. */
+    private boolean launching() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastLaunch < LAUNCH_GAP_MS) return false;
+        lastLaunch = now;
+        return true;
+    }
+
+    /** Starts DeX at {@code place}: on this screen, on the TV chosen, or for a computer. */
+    private void start(Hero.Place place) {
+        if (!launching()) return;
+        clearErrors();
+        switch (place) {
+            case PHONE:
+                startActivity(new Intent(this, DexActivity.class));
                 break;
-            case DEX_ON_PHONE:
-                dot = R.color.dot_on;
-                heroStatus.setText(R.string.hero_status_on_phone);
-                heroTitle.setText(R.string.hero_phone_title);
-                heroText.setText(R.string.hero_phone_text);
+            case TV:
+                startActivity(CastActivity.intent(this, false));
                 break;
-            case CONNECTING:
-                dot = R.color.dot_busy;
-                heroStatus.setText(R.string.hero_status_connecting);
-                heroTitle.setText(getString(R.string.hero_connecting_title, tv));
-                heroText.setText(R.string.hero_connecting_text);
-                break;
-            case DEX_ON_TV:
-            case MIRRORING:
-                dot = R.color.dot_on;
-                heroStatus.setText(getString(CastController.audioWanted(this)
-                        ? R.string.hero_status_casting_sound : R.string.hero_status_casting_quiet, VideoCapture.HEIGHT));
-                boolean onTv = mode == Hero.Mode.DEX_ON_TV;
-                heroTitle.setText(getString(onTv ? R.string.hero_tv_title : R.string.hero_mirror_title, tv));
-                heroText.setText(onTv ? R.string.hero_tv_text : R.string.hero_mirror_text);
-                break;
-            case PC_WAITING:
-                dot = R.color.dot_busy;
-                heroStatus.setText(R.string.hero_status_pc_waiting);
-                heroText.setText(R.string.hero_pc_waiting_text);
-                List<String> urls = pc.urls();
-                if (pc.locked()) {
-                    heroTitle.setText(R.string.hero_pc_locked_title);
-                    heroText.setText(R.string.pc_notif_locked_text);
-                } else if (pc.port() == 0) {
-                    heroTitle.setText(R.string.hero_pc_starting_title);
-                } else if (urls.isEmpty()) {
-                    heroTitle.setText(R.string.hero_pc_no_network_title);
-                    heroText.setText(R.string.pc_no_network);
-                } else {
-                    heroTitle.setText(String.join("\n", urls));
-                    pin = getString(R.string.hero_pc_pin, pc.pin());
-                }
-                break;
-            case PC_ASKING:
-                dot = R.color.dot_busy;
-                heroStatus.setText(R.string.hero_status_pc_waiting);
-                heroTitle.setText(getString(R.string.pc_ask_title, pc.askingAbout()));
-                heroText.setText(R.string.hero_pc_asking_text);
-                break;
-            case DEX_ON_PC:
-                dot = R.color.dot_on;
-                heroStatus.setText(R.string.hero_status_pc_on);
-                heroTitle.setText(getString(R.string.hero_pc_title, pc.computer()));
-                heroText.setText(!pc.connected() ? R.string.hero_pc_dropped_text
-                        : pc.computerLocked() ? R.string.hero_pc_screen_locked_text : R.string.hero_pc_text);
-                break;
-            case DEX_ON_CAR:
-                dot = R.color.dot_on;
-                heroStatus.setText(R.string.hero_status_car);
-                heroTitle.setText(R.string.hero_car_title);
-                heroText.setText(R.string.hero_car_text);
+            case PC:
+                pc.start();
                 break;
             default:
-                dot = R.color.dot_off;
-                heroStatus.setText(R.string.hero_status_off);
-                heroTitle.setText(R.string.hero_idle_title);
-                heroText.setText(granted ? R.string.hero_idle_text : R.string.hero_idle_text_setup);
+                return;
         }
-        heroDot.setBackgroundTintList(ColorStateList.valueOf(getColor(dot)));
-        heroPin.setVisibility(pin == null ? View.GONE : View.VISIBLE);
-        heroPin.setText(pin);
+        refresh();
+    }
 
-        // A failure stays on the card until something new starts.
-        String error = mode == Hero.Mode.IDLE ? firstNonNull(cast.lastError(), pc.lastError(), dex.lastError()) : null;
-        heroError.setVisibility(error == null ? View.GONE : View.VISIBLE);
-        heroError.setText(describe(this, error));
+    // ---- Panes ----
 
-        setUp(heroPrimary, Hero.primary(mode), mode, granted);
-        setUp(heroSecondary, Hero.secondary(mode), mode, granted);
-        setUp(heroThird, Hero.third(mode), mode, granted);
-        setUp(heroLink, Hero.link(mode), mode, granted);
+    private void setUpHeader() {
+        back.setOnClickListener(v -> goBack());
+        settingsButton.setOnClickListener(v -> {
+            settingsOpen = !settingsOpen;
+            refresh();
+        });
+    }
+
+    private void refreshPanes(Hero.Place live, Hero.Place shown) {
+        Hero.Place place = shown != null ? shown : selected;
+        boolean page = wide || settingsOpen || (shown != null ? sessionSettings : pageOpen);
+        boolean column = wide || !page;  // home or the session shows too
+        homeScroll.setVisibility(shown == null && column ? View.VISIBLE : View.GONE);
+        sessionScroll.setVisibility(shown != null && column ? View.VISIBLE : View.GONE);
+        paneDivider.setVisibility(wide ? View.VISIBLE : View.GONE);
+        detailScroll.setVisibility(page ? View.VISIBLE : View.GONE);
+
+        int pageId = settingsOpen ? R.id.page_settings : pageId(place);
+        for (int id : PAGES) findViewById(id).setVisibility(id == pageId ? View.VISIBLE : View.GONE);
+        if (pageId != shownPage) {
+            shownPage = pageId;
+            detailScroll.scrollTo(0, 0);
+        }
+        // Open, the desktop size is on This screen; folded, it is in the settings.
+        settingsDensity.setVisibility(wide ? View.GONE : View.VISIBLE);
+
+        String title = getString(settingsOpen ? R.string.settings_title
+                : live != null ? R.string.page_session_settings : pageTitle(place));
+        detailTitle.setVisibility(wide ? View.VISIBLE : View.GONE);
+        detailTitle.setText(title);
+        boolean sub = !wide && page;
+        headerTitle.setText(sub ? title : getString(R.string.app_name));
+        boolean canClose = sub || wide && settingsOpen;
+        back.setVisibility(canClose ? View.VISIBLE : View.GONE);
+        logo.setVisibility(canClose ? View.GONE : View.VISIBLE);
+        settingsButton.setVisibility(settingsOpen && !wide ? View.GONE : View.VISIBLE);
+        settingsButton.setSelected(settingsOpen);
+    }
+
+    private static int pageId(Hero.Place place) {
+        switch (place) {
+            case TV:
+                return R.id.page_tv;
+            case PC:
+                return R.id.page_pc;
+            case OTHER:
+                return R.id.page_other;
+            default:
+                return R.id.page_phone;
+        }
+    }
+
+    private static int pageTitle(Hero.Place place) {
+        switch (place) {
+            case TV:
+                return R.string.page_tv_title;
+            case PC:
+                return R.string.page_pc_title;
+            case OTHER:
+                return R.string.page_other_title;
+            default:
+                return R.string.dest_phone;
+        }
+    }
+
+    // ---- Home ----
+
+    private void setUpHome() {
+        homeArt.setMode(DesktopArt.FOLDABLE);
+        homeStart.setOnClickListener(v -> start(Hero.Place.PHONE));
+        setUpDest(destPhone, R.drawable.ic_phone, R.string.dest_phone, R.string.dest_phone_text, Hero.Place.PHONE);
+        setUpDest(destTv, R.drawable.ic_tv, R.string.dest_tv, R.string.dest_tv_text, Hero.Place.TV);
+        setUpDest(destPc, R.drawable.ic_computer, R.string.dest_pc, R.string.dest_pc_text, Hero.Place.PC);
+        destOther.setOnClickListener(v -> open(Hero.Place.OTHER));
+    }
+
+    private void setUpDest(View row, int icon, int title, int text, Hero.Place place) {
+        ((ImageView) row.findViewById(R.id.dest_icon)).setImageResource(icon);
+        ((TextView) row.findViewById(R.id.dest_title)).setText(title);
+        ((TextView) row.findViewById(R.id.dest_text)).setText(text);
+        row.setOnClickListener(v -> open(place));
+    }
+
+    /** Open: ticks {@code place} and shows its page beside. Folded: opens its page. */
+    private void open(Hero.Place place) {
+        selected = place;
+        settingsOpen = false;
+        if (!wide) pageOpen = true;
+        refresh();
+    }
+
+    private void refreshHome(boolean granted) {
+        int folded = wide ? View.GONE : View.VISIBLE;
+        homeArt.setVisibility(folded);
+        homeCaption.setVisibility(folded);
+        homeStart.setVisibility(folded);
+        homeStart.setEnabled(granted);
+        homeNote.setVisibility(!wide && !granted ? View.VISIBLE : View.GONE);
+        homeSection.setText(wide ? R.string.section_where : R.string.section_other_screen);
+        destPhone.setVisibility(wide ? View.VISIBLE : View.GONE);
+        markDest(destPhone, Hero.Place.PHONE);
+        markDest(destTv, Hero.Place.TV);
+        markDest(destPc, Hero.Place.PC);
+        boolean other = wide && !settingsOpen && selected == Hero.Place.OTHER;
+        destOther.setSelected(other);
+        destOther.setStateDescription(other ? getString(R.string.dest_selected) : null);
+    }
+
+    /** Open, the place picked has a tick; else every place has an arrow to its page. */
+    private void markDest(View row, Hero.Place place) {
+        boolean on = wide && !settingsOpen && selected == place;
+        row.setSelected(on);
+        row.setStateDescription(on ? getString(R.string.dest_selected) : null);
+        ImageView end = row.findViewById(R.id.dest_end);
+        end.setImageResource(on ? R.drawable.ic_check : R.drawable.ic_chevron);
+        end.setImageTintList(ColorStateList.valueOf(getColor(on ? R.color.primary : R.color.text_secondary)));
+    }
+
+    // ---- The session ----
+
+    private void setUpSession() {
+        sessionArt.setMostOfScreen(0.22f);
+        detailLabel(detailDisplay, R.string.detail_display);
+        detailLabel(detailResolution, R.string.detail_resolution);
+        detailLabel(detailDesktop, R.string.detail_desktop);
+        detailLabel(detailStream, R.string.detail_stream);
+        detailLabel(detailAudio, R.string.detail_audio);
+        detailLabel(detailSize, R.string.detail_size);
+        String settingsText = getString(R.string.session_settings);
+        sessionSettingsButton.setText(withIcon(sessionSettingsButton, R.drawable.ic_tune, settingsText));
+        sessionSettingsButton.setContentDescription(settingsText);
+        sessionSettingsButton.setOnClickListener(v -> {
+            sessionSettings = true;
+            refresh();
+        });
+        sessionOther.setOnClickListener(v -> {
+            clearErrors();
+            pageOpen = false;
+            refresh();
+        });
+    }
+
+    private void refreshSession(Hero.Mode mode, Hero.Place live, Hero.Place failed, String error, boolean granted) {
+        boolean failure = live == null;
+        Hero.Place place = failure ? failed : live;
+        boolean connected = Hero.connected(mode);
+        int dot = R.color.dot_busy;
+        int status;
+        CharSequence title;
+        CharSequence text = null;
+        if (failure) {
+            dot = R.color.error;
+            status = Hero.disconnected(error) ? R.string.session_disconnected : R.string.session_failed;
+            title = placeName(place);
+            if (place == Hero.Place.PHONE) text = getString(R.string.session_failed_phone);
+        } else {
+            status = connected ? R.string.session_connected : R.string.session_starting;
+            switch (mode) {
+                case DEX_STARTING:
+                    title = getString(R.string.dest_phone);
+                    text = getString(R.string.hero_starting_text);
+                    break;
+                case DEX_ON_PHONE:
+                    title = getString(R.string.dest_phone);
+                    text = getString(R.string.hero_phone_text);
+                    break;
+                case CONNECTING:
+                    status = R.string.session_connecting;
+                    title = castName();
+                    text = getString(R.string.hero_connecting_text);
+                    break;
+                case DEX_ON_TV:
+                    title = castName();
+                    text = getString(R.string.hero_tv_text);
+                    break;
+                case MIRRORING:
+                    title = castName();
+                    text = getString(R.string.hero_mirror_text);
+                    break;
+                case PC_WAITING:
+                    status = pc.locked() ? R.string.session_locked : R.string.session_waiting;
+                    title = getString(R.string.dest_pc);
+                    text = getString(pc.locked() ? R.string.pc_notif_locked_text
+                            : pc.port() > 0 && pc.urls().isEmpty() ? R.string.pc_no_network
+                            : R.string.hero_pc_waiting_text);
+                    break;
+                case PC_ASKING:
+                    status = R.string.session_asking;
+                    title = getString(R.string.pc_ask_title, pc.askingAbout());
+                    text = getString(R.string.hero_pc_asking_text);
+                    break;
+                case DEX_ON_PC:
+                    if (!pc.connected()) status = R.string.session_reconnecting;
+                    String computer = pc.computer();
+                    title = computer == null || computer.isEmpty() ? getString(R.string.dest_pc) : computer;
+                    text = getString(!pc.connected() ? R.string.hero_pc_dropped_text
+                            : pc.computerLocked() ? R.string.hero_pc_screen_locked_text : R.string.hero_pc_text);
+                    break;
+                default:  // DEX_ON_CAR
+                    title = getString(R.string.session_car);
+                    text = getString(R.string.hero_car_text);
+            }
+            if (status == R.string.session_connected) dot = R.color.dot_on;
+        }
+        sessionDot.setBackgroundTintList(ColorStateList.valueOf(getColor(dot)));
+        sessionStatus.setText(status);
+        sessionTitle.setText(title);
+        sessionText.setText(text);
+        sessionText.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        sessionError.setVisibility(failure ? View.VISIBLE : View.GONE);
+        sessionError.setText(describe(this, error));
+
+        // What to type on the computer.
+        List<String> urls = mode == Hero.Mode.PC_WAITING ? pc.urls() : List.of();
+        boolean pin = mode == Hero.Mode.PC_WAITING && !pc.locked() && pc.port() > 0 && !urls.isEmpty();
+        sessionPinCard.setVisibility(pin ? View.VISIBLE : View.GONE);
+        if (pin) {
+            sessionUrls.setText(String.join("\n", urls));
+            String digits = pc.pin();
+            sessionPin.setText(digits);
+            sessionPin.setContentDescription(digits == null ? null : digits.replace("", " ").trim());
+        }
+        int art = art(place, mode);
+        sessionArt.setVisibility(pin ? View.GONE : View.VISIBLE);
+        sessionArt.setMode(art);
+        sessionArt.setLevel(Density.level(this), false);
+        sessionArt.setContentDescription(getString(artDescription(art)));
+
+        // How long, and what it is.
+        long since = failure ? 0 : since(place);
+        boolean time = connected && since > 0;
+        sessionTime.setVisibility(time ? View.VISIBLE : View.GONE);
+        handler.removeCallbacks(tick);
+        if (time) {
+            elapsedBase = since;
+            tick();
+        }
+        sessionDetails.setVisibility(failure ? View.GONE : View.VISIBLE);
+        if (!failure) refreshDetails(mode, place);
+
+        // What to do.
+        if (failure) {
+            boolean again = place != Hero.Place.OTHER;
+            String retry = getString(Hero.disconnected(error) ? R.string.session_reconnect : R.string.session_retry);
+            sessionPrimary.setVisibility(again ? View.VISIBLE : View.GONE);
+            sessionPrimary.setText(retry);
+            sessionPrimary.setContentDescription(retry);
+            sessionPrimary.setEnabled(place == Hero.Place.TV || granted);
+            sessionPrimary.setOnClickListener(v -> start(place));
+            sessionSecondary.setVisibility(View.GONE);
+            sessionThird.setVisibility(View.GONE);
+            sessionSettingsButton.setVisibility(View.GONE);
+            sessionEnd.setVisibility(View.GONE);
+            sessionOther.setVisibility(View.VISIBLE);
+            return;
+        }
+        setUp(sessionPrimary, Hero.primary(mode), mode, granted);
+        setUp(sessionSecondary, Hero.secondary(mode), mode, granted);
+        setUp(sessionThird, Hero.third(mode), mode, granted);
+        sessionSettingsButton.setVisibility(wide ? View.GONE : View.VISIBLE);
+        sessionOther.setVisibility(View.GONE);
+        Hero.Action end = Hero.end(mode);
+        sessionEnd.setVisibility(end == Hero.Action.NONE ? View.GONE : View.VISIBLE);
+        String endText = getString(connected ? R.string.session_end : R.string.button_cancel);
+        sessionEnd.setText(connected ? withIcon(sessionEnd, R.drawable.ic_stop, endText) : endText);
+        sessionEnd.setContentDescription(endText);
+        sessionEnd.setOnClickListener(v -> {
+            switch (end) {
+                case STOP_DEX:
+                    dex.stop();
+                    break;
+                case STOP_CAST:
+                    cast.stop();
+                    break;
+                case STOP_PC:
+                    pc.stop();
+                    break;
+                default:
+            }
+        });
+    }
+
+    /** The session's facts; each says whether it is a setting or measured now. */
+    private void refreshDetails(Hero.Mode mode, Hero.Place place) {
+        boolean connected = Hero.connected(mode);
+        boolean mirror = mode == Hero.Mode.MIRRORING
+                || mode == Hero.Mode.CONNECTING && !wantsSeparate();
+        String display;
+        switch (place) {
+            case TV:
+                display = getString(mirror ? R.string.detail_display_mirror : R.string.detail_display_separate);
+                break;
+            case PC:
+                display = getString(R.string.detail_display_pc);
+                break;
+            case OTHER:
+                display = getString(R.string.detail_display_car);
+                break;
+            default:
+                display = getString(R.string.detail_display_phone);
+        }
+        detail(detailDisplay, display, mode == Hero.Mode.CONNECTING ? R.string.caption_setting : 0);
+
+        DexController.Where where = where(place);
+        detail(detailResolution, where == null || mirror ? null : resolutionValue(where), R.string.caption_setting);
+
+        int[] size = connected && !mirror ? dex.shownSize() : null;
+        detail(detailDesktop, size == null ? null : getString(R.string.detail_desktop_value, size[0], size[1], size[2]),
+                R.string.caption_measured);
+
+        detail(detailStream, place == Hero.Place.TV && connected ? getString(R.string.detail_stream_value) : null,
+                R.string.caption_fixed);
+
+        String audio = null;
+        int audioCaption = R.string.caption_measured;
+        if (place == Hero.Place.TV && connected) {
+            audio = getString(cast.sound() ? R.string.detail_audio_tv : R.string.detail_audio_phone);
+        } else if (mode == Hero.Mode.DEX_ON_PC) {
+            audio = getString(pc.soundThere() ? R.string.detail_audio_pc : R.string.detail_audio_phone);
+        } else if (place == Hero.Place.PHONE) {
+            audio = getString(R.string.detail_audio_phone);
+            audioCaption = 0;
+        }
+        detail(detailAudio, audio, audioCaption);
+
+        detail(detailSize, mirror ? null : getString(SEGMENT_NAMES[Hero.segment(Density.level(this))]),
+                R.string.caption_setting);
+    }
+
+    private static void detailLabel(View row, int label) {
+        ((TextView) row.findViewById(R.id.detail_label)).setText(label);
+    }
+
+    /** Shows {@code value} on the row, with its caption if any; hides the row for null. */
+    private void detail(View row, CharSequence value, int caption) {
+        row.setVisibility(value == null ? View.GONE : View.VISIBLE);
+        if (value == null) return;
+        ((TextView) row.findViewById(R.id.detail_value)).setText(value);
+        TextView c = row.findViewById(R.id.detail_caption);
+        c.setVisibility(caption == 0 ? View.GONE : View.VISIBLE);
+        if (caption != 0) c.setText(caption);
+    }
+
+    /** The elapsed time, each second; the measured facts follow along. */
+    private void tick() {
+        long ms = Math.max(0, SystemClock.elapsedRealtime() - elapsedBase);
+        long s = ms / 1000;
+        sessionElapsed.setText(String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60));
+        sessionElapsed.setContentDescription(DateUtils.formatElapsedTime(s));
+        Hero.Place place = lastMode == null ? null : Hero.place(lastMode);
+        if (place != null) refreshDetails(lastMode, place);
+        handler.postDelayed(tick, 1000 - ms % 1000);
+    }
+
+    /** When the session at {@code place} began (elapsedRealtime); 0 if unknown. */
+    private long since(Hero.Place place) {
+        switch (place) {
+            case TV:
+                return cast.since();
+            case PC:
+                return pc.since();
+            default:
+                return dex.since();
+        }
+    }
+
+    private static DexController.Where where(Hero.Place place) {
+        switch (place) {
+            case TV:
+                return DexController.Where.TV;
+            case PC:
+                return DexController.Where.PC;
+            case OTHER:
+                return DexController.Where.CAR;
+            default:
+                return null;
+        }
+    }
+
+    /** The drawing of {@code place}, as it is in {@code mode}. */
+    private int art(Hero.Place place, Hero.Mode mode) {
+        switch (place) {
+            case TV:
+                return mode == Hero.Mode.DEX_ON_TV || mode != Hero.Mode.MIRRORING && wantsSeparate()
+                        ? DesktopArt.TV_SEPARATE : DesktopArt.TV_MIRROR;
+            case PC:
+                return DesktopArt.LAPTOP;
+            case OTHER:
+                return DesktopArt.CAR;
+            default:
+                return DesktopArt.FOLDABLE;
+        }
+    }
+
+    private static int artDescription(int art) {
+        switch (art) {
+            case DesktopArt.TV_SEPARATE:
+                return R.string.tv_art_separate_description;
+            case DesktopArt.TV_MIRROR:
+                return R.string.tv_art_mirror_description;
+            case DesktopArt.LAPTOP:
+                return R.string.pc_art_description;
+            case DesktopArt.CAR:
+                return R.string.other_art_description;
+            default:
+                return R.string.home_art_description;
+        }
+    }
+
+    /** A separate desktop on the TV: asked for, and Shizuku lets F-Dex make one. */
+    private boolean wantsSeparate() {
+        return castPrefs.getBoolean(CastController.PREF_DEX, true) && ShizukuLink.granted();
+    }
+
+    private String placeName(Hero.Place place) {
+        switch (place) {
+            case TV:
+                String last = lastTvName();
+                return last == null ? getString(R.string.the_tv) : last;
+            case PC:
+                return getString(R.string.dest_pc);
+            case OTHER:
+                return getString(R.string.session_car);
+            default:
+                return getString(R.string.dest_phone);
+        }
     }
 
     /** Shows {@code b} as the button for {@code action}, or hides it. */
     private void setUp(Button b, Hero.Action action, Hero.Mode mode, boolean granted) {
         b.setVisibility(action == Hero.Action.NONE ? View.GONE : View.VISIBLE);
-        // DeX itself needs Shizuku, on this screen or on a computer.
-        b.setEnabled(granted
-                || action != Hero.Action.PC_START && (action != Hero.Action.OPEN_DEX || mode != Hero.Mode.IDLE));
+        // DeX on a computer needs Shizuku.
+        b.setEnabled(granted || action != Hero.Action.PC_START);
         int icon = 0;
         CharSequence text;
         switch (action) {
             case OPEN_DEX:
-                boolean back = mode == Hero.Mode.DEX_ON_PHONE;
-                icon = back ? 0 : R.drawable.ic_phone;
-                text = getString(back ? R.string.button_back_to_dex : R.string.button_on_this_screen);
+                text = getString(R.string.button_back_to_dex);
                 b.setOnClickListener(v -> startActivity(new Intent(this, DexActivity.class)));
                 break;
             case CAST:
-                if (mode == Hero.Mode.DEX_ON_PHONE) {
-                    text = getString(R.string.button_move_to_tv);
-                } else {
-                    String last = lastTvName();
-                    icon = R.drawable.ic_tv;
-                    text = last == null ? getString(R.string.button_on_tv) : getString(R.string.button_on_tv_named, last);
-                }
-                b.setOnClickListener(v -> startActivity(CastActivity.intent(this, false)));
-                break;
-            case CHOOSE_TV:
-                text = getString(R.string.button_another_device);
-                b.setOnClickListener(v -> startActivity(CastActivity.intent(this, true)));
-                break;
-            case STOP_DEX:
-                text = getString(R.string.button_stop_dex);
-                b.setOnClickListener(v -> dex.stop());
+                icon = R.drawable.ic_tv;
+                text = getString(R.string.button_move_to_tv);
+                b.setOnClickListener(v -> {
+                    if (launching()) startActivity(CastActivity.intent(this, false));
+                });
                 break;
             case TOUCHPAD:
                 icon = R.drawable.ic_touchpad;
                 text = getString(R.string.button_touchpad);
                 b.setOnClickListener(v -> startActivity(TouchpadActivity.intent(this)));
                 break;
-            case STOP_CAST:
-                text = getString(mode == Hero.Mode.CONNECTING ? R.string.button_cancel : R.string.button_stop_casting);
-                b.setOnClickListener(v -> cast.stop());
-                break;
             case PC_START:
-                boolean move = mode == Hero.Mode.DEX_ON_PHONE;
-                icon = move ? 0 : R.drawable.ic_computer;
-                text = getString(move ? R.string.button_move_to_computer : R.string.button_on_computer);
-                b.setOnClickListener(v -> pc.start());
+                icon = R.drawable.ic_computer;
+                text = getString(R.string.button_move_to_computer);
+                b.setOnClickListener(v -> {
+                    if (launching()) pc.start();
+                });
                 break;
             case PC_ALLOW:
                 text = getString(R.string.pc_allow);
@@ -464,6 +1040,14 @@ public final class MainActivity extends Activity
             case PC_DENY:
                 text = getString(R.string.pc_deny);
                 b.setOnClickListener(v -> pc.answer(false));
+                break;
+            case STOP_DEX:
+                text = getString(R.string.button_stop_dex);
+                b.setOnClickListener(v -> dex.stop());
+                break;
+            case STOP_CAST:
+                text = getString(mode == Hero.Mode.CONNECTING ? R.string.button_cancel : R.string.button_stop_casting);
+                b.setOnClickListener(v -> cast.stop());
                 break;
             case STOP_PC:
                 text = getString(R.string.button_stop_pc);
@@ -483,7 +1067,7 @@ public final class MainActivity extends Activity
         d.setBounds(0, 0, size, size);
         d.setTint(b.getTextColors().getColorForState(
                 b.isEnabled() ? new int[]{android.R.attr.state_enabled} : new int[0], b.getCurrentTextColor()));
-        SpannableStringBuilder s = new SpannableStringBuilder("  ").append(text);
+        SpannableStringBuilder s = new SpannableStringBuilder("  ").append(text);
         s.setSpan(new ImageSpan(d, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return s;
     }
@@ -494,10 +1078,10 @@ public final class MainActivity extends Activity
         return name == null || name.isEmpty() ? getString(R.string.the_tv) : name;
     }
 
-    /** The name of the Chromecast cast to last, if a name is known for it. */
+    /** The name of the Chromecast chosen last, if a name is known for it. */
     private String lastTvName() {
-        SharedPreferences p = CastController.prefs(this);
-        return Hero.deviceName(p.getString(CastController.PREF_NAME, null), p.getString(CastController.PREF_HOST, null));
+        return Hero.deviceName(castPrefs.getString(CastController.PREF_NAME, null),
+                castPrefs.getString(CastController.PREF_HOST, null));
     }
 
     private static String firstNonNull(String... all) {
@@ -505,6 +1089,459 @@ public final class MainActivity extends Activity
             if (s != null) return s;
         }
         return null;
+    }
+
+    // ---- Rows ----
+
+    /** A row_value or row_switch row, with its icon and title. */
+    private View row(int id, int icon, int title) {
+        View row = findViewById(id);
+        ((ImageView) row.findViewById(R.id.row_icon)).setImageResource(icon);
+        ((TextView) row.findViewById(R.id.row_title)).setText(title);
+        return row;
+    }
+
+    /** A row that only tells: no tap, no arrow; read out as one. */
+    private View infoRow(int id, int icon, int title) {
+        View row = row(id, icon, title);
+        row.findViewById(R.id.row_end).setVisibility(View.GONE);
+        row.setScreenReaderFocusable(true);
+        return row;
+    }
+
+    private static void setRowTitle(View row, CharSequence title) {
+        ((TextView) row.findViewById(R.id.row_title)).setText(title);
+    }
+
+    private static void setRowText(View row, CharSequence text) {
+        TextView t = row.findViewById(R.id.row_text);
+        t.setText(text);
+        t.setVisibility(text == null || text.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    /** A switch row for a saved setting; a tap anywhere on it flips the switch. */
+    private Switch switchRow(int id, int icon, int title, int text, boolean on,
+                             CompoundButton.OnCheckedChangeListener changed) {
+        View row = row(id, icon, title);
+        setRowText(row, getString(text));
+        Switch s = row.findViewById(R.id.row_switch);
+        s.setChecked(on);
+        s.setOnCheckedChangeListener(changed);
+        row.setOnClickListener(v -> {
+            if (s.isEnabled()) s.toggle();
+        });
+        return s;
+    }
+
+    /** A resolution row: it shows the choice for {@code where}, and a tap offers them all. */
+    private View resolutionRow(int id, int icon, int title, DexController.Where where) {
+        View row = row(id, icon, title);
+        row.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, row.findViewById(R.id.row_end));
+            Menu items = menu.getMenu();
+            for (int lines : Resolution.LINES) {
+                // On the TV, Automatic is 1080p already.
+                if (where == DexController.Where.TV && lines == VideoCapture.HEIGHT) continue;
+                items.add(Menu.NONE, lines, Menu.NONE, resolutionName(where, lines));
+            }
+            items.setGroupCheckable(Menu.NONE, true, true);
+            MenuItem current = items.findItem(Resolution.lines(this, where));
+            if (current != null) current.setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                Resolution.setLines(this, where, item.getItemId());
+                dex.densityChanged();
+                refresh();
+                return true;
+            });
+            menu.show();
+        });
+        return row;
+    }
+
+    /** The resolution chosen for {@code where}, short. */
+    private String resolutionValue(DexController.Where where) {
+        int lines = Resolution.lines(this, where);
+        if (where == DexController.Where.TV && automatic(lines)) return getString(R.string.resolution_auto_short_tv);
+        return resolutionName(where, lines);
+    }
+
+    private static boolean automatic(int lines) {
+        for (int i = 1; i < Resolution.LINES.length; i++) {
+            if (Resolution.LINES[i] == lines) return false;
+        }
+        return true;
+    }
+
+    private String resolutionName(DexController.Where where, int lines) {
+        for (int i = 1; i < Resolution.LINES.length; i++) {
+            if (Resolution.LINES[i] == lines) return getString(RESOLUTION_NAMES[i]);
+        }
+        switch (where) {
+            case PC:
+                return getString(R.string.resolution_auto_pc);
+            case TV:
+                return getString(R.string.resolution_auto_tv);
+            default:
+                return getString(R.string.resolution_auto_car);
+        }
+    }
+
+    // ---- The desktop size ----
+
+    private void setUpDensity(View block, int art) {
+        DesktopArt a = block.findViewById(R.id.density_art);
+        a.setMode(art);
+        densityArts.add(a);
+        RadioGroup group = block.findViewById(R.id.density);
+        densityGroups.add(group);
+        group.setOnCheckedChangeListener((g, id) -> {
+            if (showingDensity) return;
+            for (int i = 0; i < SEGMENT_IDS.length; i++) {
+                if (SEGMENT_IDS[i] == id) Density.setLevel(this, Hero.SEGMENT_LEVELS[i]);
+            }
+            dex.densityChanged();
+            showDensity(true);
+            refresh();
+        });
+    }
+
+    /** Every desktop size choice and drawing, at the saved size. */
+    private void showDensity(boolean animate) {
+        int level = Density.level(this);
+        int segment = Hero.segment(level);
+        showingDensity = true;
+        for (RadioGroup g : densityGroups) {
+            if (g.getCheckedRadioButtonId() != SEGMENT_IDS[segment]) g.check(SEGMENT_IDS[segment]);
+        }
+        showingDensity = false;
+        String description = getString(R.string.density_preview_description, getString(SEGMENT_NAMES[segment]));
+        for (DesktopArt a : densityArts) {
+            a.setLevel(level, animate);
+            if (a != homeArt) a.setContentDescription(description);
+        }
+    }
+
+    // ---- This screen ----
+
+    private void refreshPhonePage(Hero.Place live, boolean granted) {
+        boolean session = live == Hero.Place.PHONE;
+        phoneStart.setOnClickListener(v -> start(Hero.Place.PHONE));
+        phoneStart.setVisibility(session ? View.GONE : View.VISIBLE);
+        phoneStart.setEnabled(granted);
+        phoneNote.setVisibility(!session && !granted ? View.VISIBLE : View.GONE);
+    }
+
+    // ---- The TV ----
+
+    private void setUpTvPage() {
+        tvReceiver = row(R.id.tv_receiver, R.drawable.ic_cast, R.string.tv_receiver_none);
+        ((ImageView) tvReceiver.findViewById(R.id.row_end)).setImageResource(R.drawable.ic_chevron);
+        tvReceiver.setOnClickListener(v -> startActivity(CastActivity.pick(this)));
+
+        tvSeparateSwitch = switchRow(R.id.tv_separate, R.drawable.ic_devices, R.string.tv_separate_title,
+                R.string.tv_separate_text, castPrefs.getBoolean(CastController.PREF_DEX, true),
+                (b, on) -> castPrefs.edit().putBoolean(CastController.PREF_DEX, on).apply());
+        switchRow(R.id.tv_audio, R.drawable.ic_volume, R.string.tv_audio_title, R.string.tv_audio_text,
+                castPrefs.getBoolean(CastController.PREF_AUDIO, true), (b, on) -> {
+                    castPrefs.edit().putBoolean(CastController.PREF_AUDIO, on).apply();
+                    if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                    }
+                });
+        resolutionRow(R.id.tv_resolution, R.drawable.ic_resolution, R.string.resolution_title, DexController.Where.TV);
+        tvStart.setOnClickListener(v -> start(Hero.Place.TV));
+    }
+
+    /** Checks in the background that the TV chosen last answers; Start waits for it. */
+    private void checkReceiver() {
+        String host = castPrefs.getString(CastController.PREF_HOST, null);
+        int check = ++receiverCheck;
+        if (host == null || host.isEmpty()) {
+            receiver = Receiver.NONE;
+            refresh();
+            return;
+        }
+        if (cast.state() != CastController.State.OFF) return;  // in use: it answers the cast
+        if (receiver != Receiver.READY) receiver = Receiver.CHECKING;
+        refresh();
+        new Thread(() -> {
+            boolean answers = CastDiscovery.answers(host);
+            runOnUiThread(() -> {
+                if (check != receiverCheck || isDestroyed()) return;
+                receiver = answers ? Receiver.READY : Receiver.MISSING;
+                refresh();
+            });
+        }, "fdex-receiver").start();
+    }
+
+    private void refreshTvPage(Hero.Place live, boolean granted) {
+        boolean session = live == Hero.Place.TV;
+        boolean separate = castPrefs.getBoolean(CastController.PREF_DEX, true) && granted;
+        int art = separate ? DesktopArt.TV_SEPARATE : DesktopArt.TV_MIRROR;
+        tvArt.setMode(art);
+        tvArt.setContentDescription(getString(artDescription(art)));
+        tvExplain.setText(separate ? R.string.tv_explain_separate : R.string.tv_explain_mirror);
+
+        String name = lastTvName();
+        setRowTitle(tvReceiver, name == null ? getString(R.string.tv_receiver_none)
+                : getString(R.string.tv_receiver_named, name));
+        int state;
+        if (session) {
+            state = R.string.tv_receiver_busy;
+        } else if (name == null || receiver == Receiver.NONE) {
+            state = R.string.tv_receiver_none_text;
+        } else if (receiver == Receiver.READY) {
+            state = R.string.tv_receiver_ready;
+        } else if (receiver == Receiver.MISSING) {
+            state = R.string.tv_receiver_missing;
+        } else {
+            state = R.string.tv_receiver_checking;
+        }
+        setRowText(tvReceiver, getString(state));
+        tvReceiver.setEnabled(!session);
+        tvReceiver.findViewById(R.id.row_end).setVisibility(session ? View.INVISIBLE : View.VISIBLE);
+
+        tvSeparateSwitch.setEnabled(granted);
+        setRowText(tvSeparate, getString(granted ? R.string.tv_separate_text : R.string.tv_separate_needs_setup));
+        setRowText(tvResolution, resolutionValue(DexController.Where.TV));
+
+        int note = session ? R.string.tv_next_time : name == null ? R.string.tv_choose_first : 0;
+        tvNote.setVisibility(note == 0 ? View.GONE : View.VISIBLE);
+        if (note != 0) tvNote.setText(note);
+        tvStart.setVisibility(session ? View.GONE : View.VISIBLE);
+        tvStart.setEnabled(receiver == Receiver.READY);
+    }
+
+    // ---- A computer ----
+
+    private void setUpPcPage() {
+        DesktopArt art = findViewById(R.id.pc_art);
+        art.setMode(DesktopArt.LAPTOP);
+        art.setLevel(Density.level(this), false);
+        int[] steps = {R.id.pc_step_1, R.id.pc_step_2, R.id.pc_step_3, R.id.pc_step_4};
+        int[] texts = {R.string.pc_step_1, R.string.pc_step_2, R.string.pc_step_3, R.string.pc_step_4};
+        for (int i = 0; i < steps.length; i++) {
+            View step = findViewById(steps[i]);
+            ((TextView) step.findViewById(R.id.step_number)).setText(String.valueOf(i + 1));
+            ((TextView) step.findViewById(R.id.step_text)).setText(texts[i]);
+        }
+        infoRow(R.id.pc_network, R.drawable.ic_wifi, R.string.pc_network_title);
+        infoRow(R.id.pc_address, R.drawable.ic_info, R.string.pc_address_title);
+        resolutionRow(R.id.pc_resolution, R.drawable.ic_resolution, R.string.resolution_title, DexController.Where.PC);
+        switchRow(R.id.pc_audio, R.drawable.ic_volume, R.string.pc_audio_title, R.string.pc_audio_text,
+                PcController.soundOn(this), (b, on) -> {
+                    castPrefs.edit().putBoolean(PcController.PREF_SOUND, on).apply();
+                    pc.soundChanged();
+                });
+        switchRow(R.id.pc_clip, R.drawable.ic_clipboard, R.string.pc_clip_title, R.string.pc_clip_short,
+                PcController.clipOn(this), (b, on) -> {
+                    castPrefs.edit().putBoolean(PcController.PREF_CLIP, on).apply();
+                    pc.clipChanged();
+                });
+        row(R.id.pc_lock, R.drawable.ic_lock, R.string.pc_lock_code_title).setOnClickListener(v -> editLockCode());
+        ((ImageView) pcLock.findViewById(R.id.row_end)).setImageResource(R.drawable.ic_chevron);
+        setUpLockAfter();
+        showLockSetting();
+        pcStart.setOnClickListener(v -> start(Hero.Place.PC));
+    }
+
+    private void refreshPcPage(Hero.Place live, boolean granted) {
+        boolean session = live == Hero.Place.PC;
+        pcStepsHeading.setVisibility(session ? View.GONE : View.VISIBLE);
+        pcSteps.setVisibility(session ? View.GONE : View.VISIBLE);
+        // The network is read only while the page shows.
+        if (findViewById(R.id.page_pc).getVisibility() == View.VISIBLE) setRowText(pcNetwork, network());
+        String address;
+        if (!session) {
+            address = getString(R.string.pc_address_idle);
+        } else if (pc.locked()) {
+            address = getString(R.string.pc_notif_locked_text);
+        } else if (pc.port() == 0) {
+            address = getString(R.string.session_starting);
+        } else if (pc.urls().isEmpty()) {
+            address = getString(R.string.pc_no_network);
+        } else {
+            address = String.join("\n", pc.urls()) + "\n" + getString(R.string.hero_pc_pin, pc.pin());
+        }
+        setRowText(pcAddress, address);
+        setRowText(pcResolution, resolutionValue(DexController.Where.PC));
+        pcNote.setVisibility(!session && !granted ? View.VISIBLE : View.GONE);
+        pcStart.setVisibility(session ? View.GONE : View.VISIBLE);
+        pcStart.setEnabled(granted);
+    }
+
+    /** The phone on its local network: Wi-Fi or its hotspot, and its address there. */
+    private String network() {
+        List<PcAccess.Local> all = PcAccess.addresses();
+        if (all.isEmpty()) return getString(R.string.pc_network_none);
+        PcAccess.Local first = all.get(0);
+        String ip = first.address().getHostAddress();
+        switch (PcAccess.rank(first.interfaceName())) {
+            case 0:
+                return getString(R.string.pc_network_wifi, ip);
+            case 1:
+                return getString(R.string.pc_network_hotspot, ip);
+            default:
+                return getString(R.string.pc_network_other, first.interfaceName(), ip);
+        }
+    }
+
+    /** The lock code of DeX on a computer: set twice, saved only as a hash; or turned off. */
+    private void editLockCode() {
+        EditText code = lockField(R.string.pc_lock_hint);
+        EditText again = lockField(R.string.pc_lock_again_hint);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(code);
+        box.addView(again);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setIcon(R.drawable.ic_lock)
+                .setTitle(R.string.pc_lock_title)
+                .setMessage(R.string.pc_lock_message)
+                .setView(box)
+                .setPositiveButton(R.string.pc_lock_save, null)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (PcLock.isSet(this)) b.setNeutralButton(R.string.pc_lock_turn_off, (d, w) -> setLockCode(null));
+        AlertDialog dialog = b.create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String c = code.getText().toString();
+            if (!PcLock.valid(c)) {
+                code.setError(getString(R.string.pc_lock_invalid));
+                code.requestFocus();
+                return;
+            }
+            if (!c.equals(again.getText().toString())) {
+                again.setError(getString(R.string.pc_lock_mismatch));
+                again.requestFocus();
+                return;
+            }
+            setLockCode(c);
+            dialog.dismiss();
+        }));
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        code.requestFocus();
+    }
+
+    private EditText lockField(int hint) {
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(PcLock.MAX_DIGITS)});
+        e.setHint(hint);
+        e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return e;
+    }
+
+    private void setLockCode(String code) {
+        PcLock.setCode(this, code);
+        Toast.makeText(this, code != null ? R.string.pc_lock_saved : R.string.pc_lock_removed, Toast.LENGTH_SHORT).show();
+        showLockSetting();
+        pc.lockChanged();
+    }
+
+    /** The idle timeout: a tap offers the minutes, once there is a lock code. */
+    private void setUpLockAfter() {
+        row(R.id.pc_lock_after, R.drawable.ic_timer, R.string.pc_lock_after_short).setOnClickListener(v -> {
+            if (!PcLock.isSet(this)) {
+                editLockCode();
+                return;
+            }
+            PopupMenu menu = new PopupMenu(this, pcLockAfter.findViewById(R.id.row_end));
+            Menu items = menu.getMenu();
+            for (int minutes : PcLock.MINUTES) {
+                items.add(Menu.NONE, minutes, Menu.NONE, getString(R.string.pc_lock_after_value, minutes));
+            }
+            items.setGroupCheckable(Menu.NONE, true, true);
+            MenuItem current = items.findItem(PcLock.minutes(this));
+            if (current != null) current.setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                PcLock.setMinutes(this, item.getItemId());
+                showLockSetting();
+                pc.lockChanged();
+                return true;
+            });
+            menu.show();
+        });
+    }
+
+    private void showLockSetting() {
+        boolean on = PcLock.isSet(this);
+        setRowText(pcLock, getString(on ? R.string.pc_lock_on : R.string.pc_lock_off));
+        setRowText(pcLockAfter, on ? getString(R.string.pc_lock_after_value, PcLock.minutes(this))
+                : getString(R.string.pc_lock_after_off));
+        pcLockAfter.setAlpha(on ? 1f : 0.5f);
+    }
+
+    // ---- Other devices ----
+
+    private void setUpOtherPage() {
+        DesktopArt art = findViewById(R.id.other_art);
+        art.setMode(DesktopArt.CAR);
+        art.setLevel(Density.level(this), false);
+        resolutionRow(R.id.car_resolution, R.drawable.ic_car, R.string.resolution_car_title, DexController.Where.CAR);
+        View source = infoRow(R.id.car_source_row, R.drawable.ic_play, R.string.car_source_title);
+        source.setScreenReaderFocusable(false);
+        setRowText(source, getString(R.string.car_source_text));
+        carSourceAction = source.findViewById(R.id.row_button);
+        carSourceAction.setVisibility(View.VISIBLE);
+        carSourceAction.setText(R.string.car_source_action);
+        carSourceAction.setOnClickListener(v -> whenAllowed(updater::reinstallFromPlay));
+    }
+
+    private void refreshOtherPage() {
+        setRowText(carResolution, resolutionValue(DexController.Where.CAR));
+    }
+
+    // ---- Settings ----
+
+    private void setUpSettingsPage() {
+        chipDex.setOnClickListener(v -> requestTile(FdexTileService.class,
+                R.string.tile_label, R.drawable.ic_tile, R.string.toast_tile_exists));
+        chipCast.setOnClickListener(v -> requestTile(CastTileService.class,
+                R.string.cast_tile_label, R.drawable.ic_cast, R.string.toast_cast_tile_exists));
+
+        row(R.id.updates, R.drawable.ic_update, R.string.updates_title);
+        updatesRow.findViewById(R.id.row_end).setVisibility(View.GONE);
+        updatesRow.setOnClickListener(v -> {
+            if (updatesAction.getVisibility() == View.VISIBLE) updatesAction.performClick();
+        });
+
+        View help = row(R.id.help, R.drawable.ic_info, R.string.help_row);
+        setRowText(help, null);
+        ((ImageView) help.findViewById(R.id.row_end)).setImageResource(R.drawable.ic_chevron);
+        help.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
+
+        View version = infoRow(R.id.version, R.drawable.ic_logo, R.string.settings_version_title);
+        setRowText(version, BuildConfig.VERSION_NAME);
+    }
+
+    private void refreshChips() {
+        chip(chipDex, R.string.tile_label, Tiles.added(this, FdexTileService.class));
+        chip(chipCast, R.string.cast_tile_label, Tiles.added(this, CastTileService.class));
+    }
+
+    private void chip(TextView chip, int label, boolean added) {
+        String name = getString(label);
+        chip.setText(getString(added ? R.string.chip_added : R.string.chip_add, name));
+        chip.setContentDescription(getString(added ? R.string.chip_added_description : R.string.chip_add_description, name));
+        chip.setBackgroundResource(added ? R.drawable.chip_on : R.drawable.chip_add);
+        chip.setTextColor(getColor(added ? R.color.chip_on_text : R.color.primary));
+    }
+
+    private void requestTile(Class<?> tile, int label, int icon, int exists) {
+        StatusBarManager sbm = getSystemService(StatusBarManager.class);
+        sbm.requestAddTileService(new ComponentName(this, tile),
+                getString(label), Icon.createWithResource(this, icon),
+                getMainExecutor(), result -> {
+                    if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                        Tiles.setAdded(this, tile, true);
+                        Toast.makeText(this, exists, Toast.LENGTH_SHORT).show();
+                    } else if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                        Tiles.setAdded(this, tile, true);
+                    }
+                });
     }
 
     // ---- Setup ----
@@ -594,10 +1631,6 @@ public final class MainActivity extends Activity
             if (updater.available() != null) update();
             else updater.check(true);
         });
-        findViewById(R.id.updates_row).setOnClickListener(v -> {
-            if (updatesAction.getVisibility() == View.VISIBLE) updatesAction.performClick();
-        });
-        carSourceAction.setOnClickListener(v -> whenAllowed(updater::reinstallFromPlay));
     }
 
     private void refreshUpdate() {
@@ -688,164 +1721,5 @@ public final class MainActivity extends Activity
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
-    }
-
-    // ---- Quick-settings buttons ----
-
-    private void refreshChips() {
-        chip(chipDex, R.string.tile_label, Tiles.added(this, FdexTileService.class));
-        chip(chipCast, R.string.cast_tile_label, Tiles.added(this, CastTileService.class));
-    }
-
-    private void chip(TextView chip, int label, boolean added) {
-        String name = getString(label);
-        chip.setText(getString(added ? R.string.chip_added : R.string.chip_add, name));
-        chip.setContentDescription(getString(added ? R.string.chip_added_description : R.string.chip_add_description, name));
-        chip.setBackgroundResource(added ? R.drawable.chip_on : R.drawable.chip_add);
-        chip.setTextColor(getColor(added ? R.color.chip_on_text : R.color.primary));
-    }
-
-    /** The lock code of DeX on a computer: set twice, saved only as a hash; or turned off. */
-    private void editLockCode() {
-        EditText code = lockField(R.string.pc_lock_hint);
-        EditText again = lockField(R.string.pc_lock_again_hint);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(code);
-        box.addView(again);
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setIcon(R.drawable.ic_lock)
-                .setTitle(R.string.pc_lock_title)
-                .setMessage(R.string.pc_lock_message)
-                .setView(box)
-                .setPositiveButton(R.string.pc_lock_save, null)
-                .setNegativeButton(android.R.string.cancel, null);
-        if (PcLock.isSet(this)) b.setNeutralButton(R.string.pc_lock_turn_off, (d, w) -> setLockCode(null));
-        AlertDialog dialog = b.create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String c = code.getText().toString();
-            if (!PcLock.valid(c)) {
-                code.setError(getString(R.string.pc_lock_invalid));
-                code.requestFocus();
-                return;
-            }
-            if (!c.equals(again.getText().toString())) {
-                again.setError(getString(R.string.pc_lock_mismatch));
-                again.requestFocus();
-                return;
-            }
-            setLockCode(c);
-            dialog.dismiss();
-        }));
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        dialog.show();
-        code.requestFocus();
-    }
-
-    private EditText lockField(int hint) {
-        EditText e = new EditText(this);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(PcLock.MAX_DIGITS)});
-        e.setHint(hint);
-        e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        return e;
-    }
-
-    private void setLockCode(String code) {
-        PcLock.setCode(this, code);
-        Toast.makeText(this, code != null ? R.string.pc_lock_saved : R.string.pc_lock_removed, Toast.LENGTH_SHORT).show();
-        showLockSetting();
-        PcController.get(this).lockChanged();
-    }
-
-    /** "Lock after": a tap offers the minutes. */
-    private void setUpLockAfter() {
-        TextView value = findViewById(R.id.pc_lock_after);
-        findViewById(R.id.pc_lock_after_row).setOnClickListener(v -> {
-            if (!PcLock.isSet(this)) {
-                editLockCode();
-                return;
-            }
-            PopupMenu menu = new PopupMenu(this, value);
-            Menu items = menu.getMenu();
-            for (int minutes : PcLock.MINUTES) {
-                items.add(Menu.NONE, minutes, Menu.NONE, getString(R.string.pc_lock_after_value, minutes));
-            }
-            items.setGroupCheckable(Menu.NONE, true, true);
-            MenuItem current = items.findItem(PcLock.minutes(this));
-            if (current != null) current.setChecked(true);
-            menu.setOnMenuItemClickListener(item -> {
-                PcLock.setMinutes(this, item.getItemId());
-                showLockSetting();
-                PcController.get(this).lockChanged();
-                return true;
-            });
-            menu.show();
-        });
-    }
-
-    private void showLockSetting() {
-        boolean on = PcLock.isSet(this);
-        TextView lock = findViewById(R.id.pc_lock);
-        lock.setText(on ? R.string.pc_lock_on : R.string.pc_lock_off);
-        TextView after = findViewById(R.id.pc_lock_after);
-        after.setText(on ? getString(R.string.pc_lock_after_value, PcLock.minutes(this))
-                : getString(R.string.pc_lock_after_off));
-        findViewById(R.id.pc_lock_after_row).setAlpha(on ? 1f : 0.5f);
-    }
-
-    /** A resolution row: it shows the choice for {@code where}, and a tap offers them all. */
-    private void setUpResolution(int rowId, int valueId, DexController.Where where) {
-        TextView value = findViewById(valueId);
-        value.setText(resolutionName(where, Resolution.lines(this, where)));
-        findViewById(rowId).setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(this, value);
-            Menu items = menu.getMenu();
-            for (int lines : Resolution.LINES) {
-                // On the TV, Automatic is 1080p already.
-                if (where == DexController.Where.TV && lines == VideoCapture.HEIGHT) continue;
-                items.add(Menu.NONE, lines, Menu.NONE, resolutionName(where, lines));
-            }
-            items.setGroupCheckable(Menu.NONE, true, true);
-            MenuItem current = items.findItem(Resolution.lines(this, where));
-            if (current != null) current.setChecked(true);
-            menu.setOnMenuItemClickListener(item -> {
-                Resolution.setLines(this, where, item.getItemId());
-                value.setText(resolutionName(where, item.getItemId()));
-                dex.densityChanged();
-                return true;
-            });
-            menu.show();
-        });
-    }
-
-    private String resolutionName(DexController.Where where, int lines) {
-        for (int i = 1; i < Resolution.LINES.length; i++) {
-            if (Resolution.LINES[i] == lines) return getString(RESOLUTION_NAMES[i]);
-        }
-        switch (where) {
-            case PC:
-                return getString(R.string.resolution_auto_pc);
-            case TV:
-                return getString(R.string.resolution_auto_tv);
-            default:
-                return getString(R.string.resolution_auto_car);
-        }
-    }
-
-    private void requestTile(Class<?> tile, int label, int icon, int exists) {
-        StatusBarManager sbm = getSystemService(StatusBarManager.class);
-        sbm.requestAddTileService(new ComponentName(this, tile),
-                getString(label), Icon.createWithResource(this, icon),
-                getMainExecutor(), result -> {
-                    if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
-                        Tiles.setAdded(this, tile, true);
-                        Toast.makeText(this, exists, Toast.LENGTH_SHORT).show();
-                    } else if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
-                        Tiles.setAdded(this, tile, true);
-                    }
-                });
     }
 }

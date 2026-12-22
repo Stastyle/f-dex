@@ -29,12 +29,15 @@ import java.util.List;
 /**
  * The cast sheet, over whatever was on screen: finds the Chromecast on the networks the phone
  * is on (its own hotspot included), lists the devices as they answer, and gets the screen
- * capture. Then {@link CastService} takes over and this closes.
+ * capture. Then {@link CastService} takes over and this closes. To pick a TV ({@link #pick}),
+ * it only saves the one chosen.
  */
 public final class CastActivity extends Activity {
 
     /** Always search and list the devices, instead of going straight to the last one. */
     static final String EXTRA_CHOOSE = "choose";
+    /** Only choose the TV to cast to next time: save it, and do not cast. */
+    static final String EXTRA_PICK = "pick";
     private static final String PREF_AUDIO_ASKED = "audio_asked";
     private static final int REQ_AUDIO = 1;
     private static final int REQ_CAPTURE = 2;
@@ -67,6 +70,11 @@ public final class CastActivity extends Activity {
     static Intent intent(Context c, boolean choose) {
         return new Intent(c, CastActivity.class).putExtra(EXTRA_CHOOSE, choose)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** The sheet to choose a TV with, saved as the one to cast to; nothing is cast. */
+    static Intent pick(Context c) {
+        return new Intent(c, CastActivity.class).putExtra(EXTRA_PICK, true);
     }
 
     @Override
@@ -108,7 +116,7 @@ public final class CastActivity extends Activity {
         lastHost = prefs.getString(CastController.PREF_HOST, null);
         listState();
         rise();
-        if (prefs.getBoolean(CastController.PREF_AUDIO, true) && !prefs.getBoolean(PREF_AUDIO_ASKED, false)
+        if (!pick() && prefs.getBoolean(CastController.PREF_AUDIO, true) && !prefs.getBoolean(PREF_AUDIO_ASKED, false)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             prefs.edit().putBoolean(PREF_AUDIO_ASKED, true).apply();
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
@@ -122,8 +130,13 @@ public final class CastActivity extends Activity {
         if (requestCode == REQ_AUDIO) search();
     }
 
+    /** Lists all devices found, even the last one or the only one. */
     private boolean choose() {
-        return getIntent().getBooleanExtra(EXTRA_CHOOSE, false);
+        return pick() || getIntent().getBooleanExtra(EXTRA_CHOOSE, false);
+    }
+
+    private boolean pick() {
+        return getIntent().getBooleanExtra(EXTRA_PICK, false);
     }
 
     /** Whether the search or probe {@code id} is still the one the sheet shows. */
@@ -198,7 +211,8 @@ public final class CastActivity extends Activity {
         boolean any = !found.isEmpty();
         progressText.setText(any ? R.string.cast_still_looking : R.string.cast_searching);
         setButton(link, R.string.cast_enter_address, v -> askAddress());
-        show(R.string.cast_pick_title, any ? devices : null, searching ? progress : null, link);
+        show(pick() ? R.string.tv_receiver_none : R.string.cast_pick_title, any ? devices : null,
+                searching ? progress : null, link);
     }
 
     private void noneState() {
@@ -254,6 +268,12 @@ public final class CastActivity extends Activity {
         if (target != null) return;
         search++;
         target = device;
+        if (pick()) {
+            CastController.prefs(this).edit().putString(CastController.PREF_HOST, device.host)
+                    .putString(CastController.PREF_NAME, device.name).apply();
+            done();
+            return;
+        }
         hideKeyboard();
         lower(null);
         MediaProjectionManager mpm = getSystemService(MediaProjectionManager.class);

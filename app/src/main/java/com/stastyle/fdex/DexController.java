@@ -6,6 +6,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -72,6 +73,8 @@ final class DexController {
     private volatile IFdexDisplay link;
     private int displayId = -1;
     private String lastError;
+    /** When DeX came to where it is shown now (elapsedRealtime). */
+    private long since;
     /** The activity's surface; NOWHERE while the activity is not on screen. */
     private Sink screen = NOWHERE;
     /** The cast's video encoder while DeX is on the TV, or a computer's, or the car's screen; null otherwise. */
@@ -135,6 +138,23 @@ final class DexController {
     /** Why the last start failed or the display went away; null if it did not. */
     String lastError() {
         return lastError;
+    }
+
+    /** Forgets the last failure: the user has seen it and moved on. */
+    void clearError() {
+        lastError = null;
+    }
+
+    /** When DeX came to where it is shown now (elapsedRealtime); 0 while it is off. */
+    long since() {
+        return state == State.ON ? since : 0;
+    }
+
+    /** The desktop's width, height and density where it is shown now; null while off or out of sight. */
+    int[] shownSize() {
+        Sink s = sink();
+        if (state != State.ON || s.surface() == null || s.width() == 0) return null;
+        return new int[]{s.width(), s.height(), s.dpi()};
     }
 
     void addListener(Listener l) {
@@ -263,6 +283,7 @@ final class DexController {
         if (tvShown != null) tvShown.complete(-1);
         tvShown = null;
         if (to.where() != Where.TV) hidePointer();
+        if (tv == null || tv.where() != to.where()) since = SystemClock.elapsedRealtime();
         tv = to;
         CompletableFuture<Integer> shown = new CompletableFuture<>();
         switch (state) {
@@ -299,6 +320,7 @@ final class DexController {
         Log.i(TAG, "DeX leaves the " + name(tv.where()));
         hidePointer();
         tv = null;
+        since = SystemClock.elapsedRealtime();
         if (tvShown != null) tvShown.complete(-1);
         tvShown = null;
         if (forTv) {
@@ -595,6 +617,7 @@ final class DexController {
         displayId = id;
         Log.i(TAG, "DeX display on, id=" + id + (tv != null ? " (" + name(tv.where()) + ")" : ""));
         newPointer();
+        since = SystemClock.elapsedRealtime();
         setState(State.ON);
         // The surface may have changed (or gone) while start was in flight.
         Sink now = sink();
