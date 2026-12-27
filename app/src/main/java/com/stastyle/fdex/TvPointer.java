@@ -281,7 +281,7 @@ final class TvPointer {
     }
 
     /** The layout Android gave the virtual keyboard; null until it has it. */
-    private static KeyCharacterMap keyboardLayout(Context app) {
+    static KeyCharacterMap keyboardLayout(Context app) {
         InputManager im = app.getSystemService(InputManager.class);
         for (int id : im.getInputDeviceIds()) {
             InputDevice d = im.getInputDevice(id);

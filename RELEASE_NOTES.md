@@ -2,6 +2,10 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.06
+
+- Computer: typing works whatever language the phone's keyboard is in. When the computer types in another language (Hebrew or English), F-Dex switches the phone's keyboard to it, and gives the phone its own language back when the computer leaves.
+
 ## v1.11.05
 
 - TV, Computer and This screen: **Start** sits right under the drawing.

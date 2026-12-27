@@ -25,6 +25,10 @@
     -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- The phone's keyboards, whose languages a computer's typing switches between. -->
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
     </queries>
 
     <application
