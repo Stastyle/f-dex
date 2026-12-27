@@ -628,6 +628,26 @@ public final class FdexDisplayService extends IFdexDisplay.Stub {
         }
     }
 
+    @Override
+    public boolean setKeyboardLanguage(int subtype) {
+        // Android switches the keyboard, and every keyboard's layout, as this setting changes.
+        try {
+            java.lang.Process p = new ProcessBuilder("settings", "put", "secure", "selected_input_method_subtype",
+                    String.valueOf(subtype)).redirectErrorStream(true).start();
+            StringBuilder out = new StringBuilder();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                for (String line; (line = in.readLine()) != null; ) out.append(line).append(' ');
+            }
+            int code = p.waitFor();
+            if (code == 0) return true;
+            lastError = "keyboard language: " + code + " " + out.toString().trim();
+        } catch (IOException | InterruptedException e) {
+            lastError = "keyboard language: " + e;
+        }
+        Log.w(TAG, lastError);
+        return false;
+    }
+
     /** The clipboard; under clipLock. */
     private ShellClipboard clipboard() throws ReflectiveOperationException {
         if (clipboard == null) clipboard = new ShellClipboard();

@@ -483,6 +483,22 @@ final class DexController {
     }
 
     /**
+     * Switches the phone's keyboard to another of its languages (an InputMethodSubtype's hash
+     * code); false if it could not. Waits for the service.
+     */
+    boolean setKeyboardLanguage(int subtype) {
+        IFdexDisplay l = link;
+        if (state != State.ON || l == null) return false;
+        try {
+            if (l.setKeyboardLanguage(subtype)) return true;
+            Log.w(TAG, "keyboard language not set: " + l.lastError());
+        } catch (Exception e) {
+            Log.w(TAG, "setKeyboardLanguage failed: " + e);
+        }
+        return false;
+    }
+
+    /**
      * The phone's sound as the service captures it (see ShellSound), for a cast that can then do
      * without the screen capture: 16-bit stereo PCM at {@code rate} until the pipe is closed; null
      * if DeX is not on or Android refused. Waits for the service, so not on the main thread.

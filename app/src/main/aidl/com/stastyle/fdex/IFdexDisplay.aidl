@@ -115,4 +115,10 @@ interface IFdexDisplay {
 
     /** Stops telling what the phone copies. */
     oneway void clipOff() = 24;
+
+    /**
+     * Switches the phone's keyboard to another of its languages: an InputMethodSubtype of the
+     * current keyboard, by its hash code. False, with the reason in {@link #lastError}, if it could not.
+     */
+    boolean setKeyboardLanguage(int subtype) = 25;
 }

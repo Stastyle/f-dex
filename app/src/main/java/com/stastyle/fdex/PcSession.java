@@ -117,6 +117,8 @@ final class PcSession {
     private final DexController.Listener dexListener = this::dexChanged;
     /** The virtual keyboard is plugged in, for Hebrew; read by the connection's thread. */
     private volatile boolean keyboard;
+    /** The phone keyboard's language, switched to the one the computer types in. */
+    private final KeyboardLanguage language;
     /** DeX was shown on the computer, so the service is there for the clipboard. */
     private boolean dexShown;
     /** The phone's clipboard is watched for the computer. */
@@ -149,6 +151,7 @@ final class PcSession {
         this.app = app;
         this.log = new CarLog(app, "pc");
         this.dex = DexController.get(app);
+        this.language = new KeyboardLanguage(app, dex);
         this.owner = owner;
         this.address = address;
         this.soundWanted = PcController.soundOn(app);
@@ -420,6 +423,7 @@ final class PcSession {
         shownOn = null;
         if (keyboard && !dex.onTv()) dex.keyboardOff();
         keyboard = false;
+        new Thread(language::giveBack, "fdex-pc-language").start();
         updateClip();
         owner.transfers().cancel(this, true);
         Runnable stopAll = () -> onVideo(() -> {
@@ -925,9 +929,14 @@ final class PcSession {
                 0, InputDevice.SOURCE_KEYBOARD));
     }
 
-    /** Characters typed on the computer, in its own layout: Hebrew through the virtual keyboard. */
+    /**
+     * Characters typed on the computer, in its own layout: Hebrew through the virtual keyboard,
+     * once the phone's keyboard is in a language that writes them.
+     */
     private void text(String s) {
         if (s.isEmpty() || s.length() > MAX_TEXT) return;
+        // Outside the lock: it may wait a moment for Android, and close() takes the lock.
+        language.follow(s, keyboard);
         synchronized (input) {
             TvPointer.type(app, dex, keyboard, s);
         }
