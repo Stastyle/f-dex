@@ -91,6 +91,12 @@ final class PcSession {
     private final AtomicLong longestFrameGapNs = new AtomicLong();
     /** The desktop's size the page's pointer positions refer to. */
     private volatile PcView.Fit live;
+    /** The page's tab is hidden: no video goes. Set by the connection's thread. */
+    private volatile boolean pageHidden;
+    /** Shown again: the video goes on from a key frame, the first thing the page can show. */
+    private volatile boolean waitKey;
+    /** When the page's numbers last went in the log (uptimeMillis); the connection's thread. */
+    private long lastPageStats;
     /** The phone's sound on its way to the page; null while it is not. Read by the main thread too. */
     private volatile AudioCapture sound;
     /** The page's browser can play the sound; set on the main thread. */
@@ -191,6 +197,8 @@ final class PcSession {
             // The old page may have left a button or a key down; the new one starts with none.
             releaseInput();
         }
+        // Until it says otherwise, the page is seen (it says so after the welcome).
+        pageHidden = false;
         JSONObject welcome = message("welcome");
         try {
             welcome.put("token", token);
@@ -270,6 +278,10 @@ final class PcSession {
     void message(PcLink l, JSONObject m) {
         if (ended || l != link) return;
         String t = m.optString("t");
+        if ("view".equals(t)) {
+            view(l, m.optBoolean("on", true));
+            return;
+        }
         if (locked) {
             // Only the code, and what keeps the picture ready for once it is typed.
             switch (t) {
@@ -330,9 +342,39 @@ final class PcSession {
                     if (capture != null) capture.requestKeyFrame();
                 });
                 break;
+            case "stats":
+                pageStats(m);
+                break;
             default:
                 break;
         }
+    }
+
+    /**
+     * The page's tab was hidden (or its window covered), or {@code shown} again. No video goes
+     * while no one sees it: it would only keep the computer and the phone busy, and a browser
+     * freezes a busy hidden tab sooner. The page's pings may come a minute apart meanwhile. The
+     * connection's thread.
+     */
+    private void view(PcLink l, boolean shown) {
+        if (pageHidden == !shown) return;
+        pageHidden = !shown;
+        l.readTimeout(shown ? PcLink.READ_TIMEOUT_MS : PcLink.HIDDEN_READ_TIMEOUT_MS);
+        if (shown) {
+            waitKey = true;
+            onVideo(() -> {
+                if (capture != null) capture.requestKeyFrame();
+            });
+        }
+        note(shown ? "page shown" : "page hidden: no video");
+    }
+
+    /** How the page keeps up, when it was slow: in the log. The connection's thread. */
+    private void pageStats(JSONObject m) {
+        long now = SystemClock.uptimeMillis();
+        if (lastPageStats != 0 && now - lastPageStats < PcPageStats.MIN_GAP_MS) return;
+        lastPageStats = now;
+        note(PcPageStats.line(m));
     }
 
     private void touched() {
@@ -720,7 +762,11 @@ final class PcSession {
     /** An encoder thread: one frame, after a 9-byte header (key frame flag, time stamp in µs). */
     private int sendFrame(int gen, VideoCapture c, byte[] frame, int length, boolean key, long captureNs) {
         PcLink l = link;
-        if (gen != generation.get() || l == null || locked) return 0;
+        if (gen != generation.get() || l == null || locked || pageHidden) return 0;
+        if (waitKey) {
+            if (!key) return 0;
+            waitKey = false;
+        }
         byte[] prefix = new byte[9];
         prefix[0] = (byte) (key ? 1 : 0);
         long us = captureNs / 1000;

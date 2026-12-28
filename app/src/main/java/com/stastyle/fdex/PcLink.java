@@ -21,6 +21,11 @@ final class PcLink {
     /** The page pings every 2 s; this long without a word, it is gone. */
     static final int READ_TIMEOUT_MS = 10_000;
     /**
+     * While its tab is hidden: the browser can hold the page's timers back for a minute (Chrome
+     * does after five minutes hidden), and its pings with them.
+     */
+    static final int HIDDEN_READ_TIMEOUT_MS = 75_000;
+    /**
      * The page's messages are small (a key, a move, a few characters of text) but for text it
      * copied, of up to ShellClipboard.MAX_TEXT characters, each up to six bytes in JSON.
      */
@@ -80,6 +85,15 @@ final class PcLink {
                 default:
                     break;  // pongs; the page sends no binary messages
             }
+        }
+    }
+
+    /** How long the page may be silent from now on; the connection's thread, between reads. */
+    void readTimeout(int ms) {
+        try {
+            socket.setSoTimeout(ms);
+        } catch (IOException e) {
+            Log.i(TAG, "computer " + address + ": read timeout: " + e);
         }
     }
 
