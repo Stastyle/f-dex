@@ -56,6 +56,8 @@ final class VideoCapture {
     /** SPS + PPS, put in front of key frames that do not carry them. */
     private byte[] config;
     private volatile long lastKeyRequestNs;
+    /** When a key frame was asked for that has not come yet (nanoTime); 0 if none. */
+    private volatile long keyAskedNs;
     private volatile boolean stopped;
 
     VideoCapture(RtpSender sender, String codecName, int fps, int bitRate, Consumer<String> failed) {
@@ -180,6 +182,11 @@ final class VideoCapture {
                         out.get(frame);
                     }
                     long now = System.nanoTime();
+                    long asked = keyAskedNs;
+                    if (key && asked != 0) {
+                        keyAskedNs = 0;
+                        Log.i(TAG, "key frame " + (now - asked) / 1_000_000 + " ms after asked");
+                    }
                     if (sender.sendFrame(frame, frame.length, key, info.presentationTimeUs * 1000L, now) < 0) {
                         requestKeyFrame();
                     }
@@ -246,6 +253,7 @@ final class VideoCapture {
         b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
         try {
             c.setParameters(b);
+            if (keyAskedNs == 0) keyAskedNs = now;
         } catch (IllegalStateException e) {
             Log.w(TAG, "key frame request: " + e);
         }

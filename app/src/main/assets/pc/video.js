@@ -11,17 +11,29 @@
  * the frame in Annex B. {@code askKey} is called when a key frame is wanted.
  */
 function fdexVideo(canvas, askKey) {
-  /** Frames waiting to be decoded before this skips to the next key frame. */
-  const MAX_QUEUE = 6;
+  /**
+   * Frames waiting to be decoded, half a second's, before this is behind for good and skips to
+   * the next key frame. A shorter pile (the network or the computer held a few frames up, as in a
+   * drag) is decoded in a moment; skipping it would cost the wait for a key frame.
+   */
+  const MAX_QUEUE = 30;
 
   let decoder = null;
   let codec = null;
   let needKey = true;
+  /** Since when a skip, a decoder error or the page waits for a key frame (performance.now()); 0 if not. */
+  let keySince = 0;
   let ctx = null;
   let stats = newStats();
 
   function newStats() {
-    return { frames: 0, drawn: 0, skips: 0, queueMax: 0, drawMax: 0 };
+    return { frames: 0, drawn: 0, skips: 0, lost: 0, keyWait: 0, queueMax: 0, drawMax: 0 };
+  }
+
+  /** Nothing more until a key frame, and the wait for it is timed. */
+  function waitForKey() {
+    needKey = true;
+    if (!keySince) keySince = performance.now();
   }
 
   function frame(buf) {
@@ -46,7 +58,12 @@ function fdexVideo(canvas, askKey) {
       }
       if (decoder.state !== "configured") return;
       needKey = false;
+      if (keySince) {
+        stats.keyWait = Math.max(stats.keyWait, performance.now() - keySince);
+        keySince = 0;
+      }
     } else if (needKey || decoder.state !== "configured") {
+      stats.lost++;
       askKey();
       return;
     }
@@ -54,7 +71,8 @@ function fdexVideo(canvas, askKey) {
     if (decoder.decodeQueueSize > MAX_QUEUE) {
       // Behind: skip ahead to a fresh picture instead of showing old ones late.
       stats.skips++;
-      needKey = true;
+      stats.lost++;
+      waitForKey();
       askKey();
       return;
     }
@@ -63,6 +81,7 @@ function fdexVideo(canvas, askKey) {
     } catch (err) {
       console.warn("decode: " + err);
       close();
+      waitForKey();
       askKey();
     }
   }
@@ -87,7 +106,7 @@ function fdexVideo(canvas, askKey) {
         if (decoder !== d) return;
         decoder = null;
         codec = null;
-        needKey = true;
+        waitForKey();
         askKey();
       },
     });
@@ -116,9 +135,9 @@ function fdexVideo(canvas, askKey) {
       codec = null;
       needKey = true;
     },
-    /** Nothing until a key frame: back after a drop, or unlocked. */
+    /** Nothing until a key frame: back after a drop, unlocked, or the tab shown again. */
     wantKey() {
-      needKey = true;
+      waitForKey();
     },
     close,
     /** Locked: nothing of DeX stays, not even its last picture. */
@@ -129,7 +148,10 @@ function fdexVideo(canvas, askKey) {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
     },
-    /** Frames come, drawn, skipped to a key frame, the longest decode queue and drawing (ms), since the last call. */
+    /**
+     * Since the last call: frames come, drawn, skipped to a key frame, not shown while waiting
+     * for one, the longest wait for one, the longest decode queue and drawing (ms).
+     */
     takeStats() {
       const s = stats;
       stats = newStats();

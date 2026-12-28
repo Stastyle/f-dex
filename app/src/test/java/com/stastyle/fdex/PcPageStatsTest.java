@@ -12,15 +12,17 @@ public class PcPageStatsTest {
     @Test
     public void aSlowPageInOneLine() throws Exception {
         JSONObject m = new JSONObject("{\"t\":\"stats\",\"video\":\"worker\",\"frames\":1800,\"drawn\":1790,"
-                + "\"skips\":2,\"queue\":7,\"draw\":12.34,\"long\":3,\"longest\":281}");
+                + "\"skips\":2,\"lost\":9,\"keyWait\":140,\"queue\":31,\"draw\":12.34,\"long\":3,\"longest\":281}");
         assertEquals("page: video in a worker, 1800 frames, 1790 drawn, 2 skipped to a key frame,"
-                + " decode queue up to 7, slowest drawing 12.3 ms; 3 long tasks, longest 281 ms", PcPageStats.line(m));
+                + " 9 not shown waiting for one, longest wait 140 ms, decode queue up to 31,"
+                + " slowest drawing 12.3 ms; 3 long tasks, longest 281 ms", PcPageStats.line(m));
     }
 
     @Test
     public void theFirstSaysTheBrowser() throws Exception {
         JSONObject m = new JSONObject("{\"video\":\"page\",\"browser\":\"Mozilla/5.0 Chrome/143\"}");
-        assertEquals("page: video on the page, 0 frames, 0 drawn, 0 skipped to a key frame, decode queue up to 0,"
+        assertEquals("page: video on the page, 0 frames, 0 drawn, 0 skipped to a key frame,"
+                + " 0 not shown waiting for one, longest wait 0 ms, decode queue up to 0,"
                 + " slowest drawing 0.0 ms; 0 long tasks, longest 0 ms; Mozilla/5.0 Chrome/143", PcPageStats.line(m));
     }
 
