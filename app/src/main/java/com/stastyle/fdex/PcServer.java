@@ -62,7 +62,7 @@ final class PcServer {
     private static final int TLS_HANDSHAKE = 0x16;
     /** A page's last words ("stopped") get this long to go out before its socket closes. */
     private static final int LINGER_MS = 1000;
-    private static final String[] FILES = {"index.html", "app.js", "app.css"};
+    private static final String[] FILES = {"index.html", "app.js", "video.js", "app.css"};
     private static final String TAG = FdexDisplayService.TAG;
 
     private final SSLContext tls;

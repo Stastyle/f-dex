@@ -1,10 +1,10 @@
 // DeX on a computer: the page the phone serves. It lets the computer in with the PIN, shows the
-// phone's H.264 stream of the DeX desktop with WebCodecs, plays the phone's sound, and sends the
-// mouse, wheel and keys back. Messages are JSON text; video and sound come as binary: a byte of
-// flags (bit 0: key frame, bit 1: sound), the time stamp in microseconds (8 bytes, big-endian),
-// then the frame in Annex B, or one Opus packet (48 kHz stereo, 20 ms). Files dropped on DeX go
-// to the phone, files the phone shares download here, and text copied on one side pastes on the
-// other.
+// phone's H.264 stream of the DeX desktop with WebCodecs (video.js, in a worker), plays the
+// phone's sound, and sends the mouse, wheel and keys back. Messages are JSON text; video and
+// sound come as binary: a byte of flags (bit 0: key frame, bit 1: sound), the time stamp in
+// microseconds (8 bytes, big-endian), then the frame in Annex B, or one Opus packet (48 kHz
+// stereo, 20 ms). Files dropped on DeX go to the phone, files the phone shares download here, and
+// text copied on one side pastes on the other.
 "use strict";
 
 (() => {
@@ -29,8 +29,13 @@
   const RETRY_FOR_MS = 40000;
   /** Mouse moves go out at most this often. */
   const MOVE_MS = 8;
-  /** Frames waiting to be decoded before this page skips to the next key frame. */
-  const MAX_QUEUE = 6;
+  /** The video worker not ready this long: the video goes on this page. */
+  const WORKER_WAIT_MS = 3000;
+  /** How this page keeps up goes to the phone's log at most this often, when it is slow. */
+  const STATS_MS = 30000;
+  /** A video frame drawn this slowly, or the page busy this long, is slow (ms). */
+  const SLOW_DRAW_MS = 8;
+  const SLOW_TASK_MS = 100;
   /** MouseEvent.buttons bit of each MouseEvent.button. */
   const BUTTON_BITS = [1, 4, 2, 8, 16];
   const SOUND_RATE = 48000;
@@ -58,15 +63,21 @@
   let retryUntil = 0;
   let retryTimer = 0;
 
-  let decoder = null;
-  let codec = null;
-  let needKey = true;
+  /** The video (see video.js): in the worker, or on this page; null until it is known which. */
+  let video = null;
+  let videoIn = "";
   let lastKeyAsk = 0;
   let videoW = 0, videoH = 0;
-  let ctx = null;
 
   let pingTimer = 0;
   let lastPong = 0;
+  let lastBeat = 0;
+
+  /** Since the last word to the phone about it: the page busy for 50 ms or more, how often and longest. */
+  let longTasks = 0, longestTask = 0;
+  let statsAt = 0;
+  /** The first word says what this browser is, and goes even if all is well. */
+  let statsSent = false;
 
   const keysDown = new Set();
   const held = new Set();
@@ -276,6 +287,7 @@
         clipOn = m.clip !== false;
         if (m.locked) showLock(null);
         else hideLock();
+        if (document.hidden) sendView();
         resumeUploads();
         break;
       case "lock":
@@ -392,17 +404,8 @@
 
   function startPing() {
     stopPing();
-    lastPong = performance.now();
-    pingTimer = setInterval(() => {
-      const now = performance.now();
-      if (now - lastPong > DEAD_MS) {
-        // The socket can take minutes to notice a phone that walked away.
-        abandon();
-        closed();
-        return;
-      }
-      send({ t: "ping", n: Math.round(now) });
-    }, PING_MS);
+    lastPong = lastBeat = performance.now();
+    pingTimer = setInterval(beat, PING_MS);
   }
 
   function stopPing() {
@@ -410,12 +413,41 @@
     pingTimer = 0;
   }
 
+  /**
+   * A ping, every PING_MS. On the video worker's beat as well as this page's timer: a hidden
+   * tab's timers can wait a minute, and the phone takes ten seconds without a word for gone.
+   */
+  function beat() {
+    if (!pingTimer) return;
+    const now = performance.now();
+    if (now - lastBeat < PING_MS - 250) return;
+    // This page slept (a frozen tab), not the phone: it gets a fresh chance to answer.
+    if (now - lastBeat > 3 * PING_MS) lastPong = now;
+    lastBeat = now;
+    if (now - lastPong > DEAD_MS) {
+      // The socket can take minutes to notice a phone that walked away.
+      abandon();
+      closed();
+      return;
+    }
+    send({ t: "ping", n: Math.round(now) });
+    if (now - statsAt >= STATS_MS && inside && !lockedNow && !document.hidden && video) {
+      statsAt = now;
+      video.stats();
+    }
+  }
+
+  /** The tab hidden (or its window covered) or shown: the phone sends no video while no one sees it. */
+  function sendView() {
+    if (inside) send({ t: "view", on: !document.hidden });
+  }
+
   // ---- The stage ----
 
   function enterStage() {
     hideNotice();
     if (inside) {
-      needKey = true;
+      if (video) video.wantKey();
       return;
     }
     inside = true;
@@ -438,7 +470,7 @@
     stopUploads();
     clearTimeout(pasteTimer);
     pasteTimer = 0;
-    closeDecoder();
+    if (video) video.close();
     resetSound();
     soundComes = null;
     if (audio) audio.suspend().catch(() => {});
@@ -458,11 +490,7 @@
       clearTimeout(pasteTimer);
       pasteTimer = 0;
       // Nothing of DeX stays on the page, not even its last picture.
-      closeDecoder();
-      if (ctx) {
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
+      if (video) video.black();
     }
     $("lock").hidden = false;
     $("lock-error").hidden = !error;
@@ -476,7 +504,7 @@
     lockedNow = false;
     $("lock").hidden = true;
     code.value = "";
-    needKey = true;
+    if (video) video.wantKey();
     canvas.focus();
     resumeUploads();
   }
@@ -558,96 +586,108 @@
 
   // ---- Video ----
 
+  /**
+   * Sets the video up: in a worker that draws on the canvas (see video.js), or, in a browser
+   * that cannot (or a worker that does not answer), on this page. Frames before then wait for
+   * the next key frame.
+   */
+  function startVideo() {
+    const here = () => {
+      if (video) return;
+      const v = fdexVideo(canvas, askKeyFrame);
+      videoIn = "page";
+      video = {
+        frame: v.frame,
+        reset: v.reset,
+        wantKey: v.wantKey,
+        close: v.close,
+        black: v.black,
+        stats: () => report(v.takeStats()),
+      };
+    };
+    if (typeof Worker === "undefined" || !canvas.transferControlToOffscreen) {
+      here();
+      return;
+    }
+    let w;
+    try {
+      w = new Worker("video.js");
+    } catch (err) {
+      console.warn("video worker: " + err);
+      here();
+      return;
+    }
+    const wait = setTimeout(() => {
+      w.terminate();
+      here();
+    }, WORKER_WAIT_MS);
+    w.onerror = (e) => {
+      console.warn("video worker: " + (e.message || e));
+      if (video) return;  // the canvas is the worker's: it goes on
+      clearTimeout(wait);
+      w.terminate();
+      here();
+    };
+    w.onmessage = (e) => {
+      const m = e.data;
+      switch (m.op) {
+        case "ready":
+          clearTimeout(wait);
+          if (video) break;
+          if (!m.ok) {
+            here();  // its beat still helps the pings
+            break;
+          }
+          let off;
+          try {
+            off = canvas.transferControlToOffscreen();
+          } catch (err) {
+            console.warn("video worker: " + err);
+            here();
+            break;
+          }
+          w.postMessage({ op: "canvas", canvas: off }, [off]);
+          videoIn = "worker";
+          video = {
+            frame: (buf) => w.postMessage({ op: "frame", buf }, [buf]),
+            reset: () => w.postMessage({ op: "reset" }),
+            wantKey: () => w.postMessage({ op: "key" }),
+            close: () => w.postMessage({ op: "close" }),
+            black: () => w.postMessage({ op: "black" }),
+            stats: () => w.postMessage({ op: "stats" }),
+          };
+          break;
+        case "beat":
+          beat();
+          break;
+        case "kf":
+          askKeyFrame();
+          break;
+        case "stats":
+          report(m.s);
+          break;
+        default:
+          break;
+      }
+    };
+  }
+
   function newVideo(w, h) {
     videoW = w;
     videoH = h;
     // A new encoder: set the decoder up again at its first key frame.
-    codec = null;
-    needKey = true;
+    if (video) video.reset();
     layout();
   }
 
   function frame(buf) {
     if (!inside || buf.byteLength < 10) return;
-    const bytes = new Uint8Array(buf);
-    if (bytes[0] & 2) {
+    if (new Uint8Array(buf, 0, 1)[0] & 2) {
       soundPacket(buf);
       return;
     }
-    if (lockedNow) return;
-    const key = (bytes[0] & 1) === 1;
-    const timestamp = Number(new DataView(buf).getBigUint64(1));
-    const data = bytes.subarray(9);
-    if (!decoder || decoder.state === "closed") openDecoder();
-    if (key) {
-      const c = codecOf(data);
-      if (c && (c !== codec || decoder.state !== "configured")) {
-        try {
-          decoder.configure({ codec: c, optimizeForLatency: true });
-          codec = c;
-        } catch (err) {
-          console.warn("decoder: " + err);
-          closeDecoder();
-          askKeyFrame();
-          return;
-        }
-      }
-      if (decoder.state !== "configured") return;
-      needKey = false;
-    } else if (needKey || decoder.state !== "configured") {
-      askKeyFrame();
-      return;
-    }
-    if (decoder.decodeQueueSize > MAX_QUEUE) {
-      // Behind: skip ahead to a fresh picture instead of showing old ones late.
-      needKey = true;
-      askKeyFrame();
-      return;
-    }
-    try {
-      decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp, data }));
-    } catch (err) {
-      console.warn("decode: " + err);
-      closeDecoder();
-      askKeyFrame();
-    }
-  }
-
-  function openDecoder() {
-    decoder = new VideoDecoder({
-      output: (f) => {
-        if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
-          canvas.width = f.displayWidth;
-          canvas.height = f.displayHeight;
-        }
-        // Not desynchronized: that can show half of one picture over the last, text torn across.
-        if (!ctx) ctx = canvas.getContext("2d", { alpha: false });
-        ctx.drawImage(f, 0, 0);
-        f.close();
-      },
-      error: (err) => {
-        console.warn("decoder: " + err);
-        decoder = null;
-        codec = null;
-        needKey = true;
-        askKeyFrame();
-      },
-    });
-    codec = null;
-    needKey = true;
-  }
-
-  function closeDecoder() {
-    if (decoder && decoder.state !== "closed") {
-      try {
-        decoder.close();
-      } catch (err) {
-        // closed
-      }
-    }
-    decoder = null;
-    codec = null;
-    needKey = true;
+    if (lockedNow || !video) return;
+    video.frame(buf);
   }
 
   function askKeyFrame() {
@@ -657,20 +697,41 @@
     send({ t: "kf" });
   }
 
-  /** "avc1.PPCCLL" from the frame's SPS: profile, constraints and level. */
-  function codecOf(data) {
-    for (let i = 0; i + 6 < data.length; i++) {
-      if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) continue;
-      if ((data[i + 3] & 0x1f) === 7) {
-        return "avc1." + hex(data[i + 4]) + hex(data[i + 5]) + hex(data[i + 6]);
-      }
-      i += 2;
+  // ---- How the page keeps up, for the phone's log ----
+
+  /** Tasks that kept this page busy 50 ms or more: then the mouse, the keys and (on the page) the video wait. */
+  function watchLongTasks() {
+    try {
+      if (!PerformanceObserver.supportedEntryTypes.includes("longtask")) return;
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          longTasks++;
+          longestTask = Math.max(longestTask, e.duration);
+        }
+      }).observe({ type: "longtask" });
+    } catch (err) {
+      // not in this browser
     }
-    return null;
   }
 
-  function hex(b) {
-    return (b < 16 ? "0" : "") + b.toString(16).toUpperCase();
+  /**
+   * The video's numbers since the last time ({@code s}), with this page's: to the phone's log
+   * when something was slow, so that a slow computer shows apart from a slow network.
+   */
+  function report(s) {
+    const tasks = longTasks, longest = longestTask;
+    longTasks = 0;
+    longestTask = 0;
+    if (!s || !inside || lockedNow) return;
+    const slow = s.skips > 0 || s.drawMax >= SLOW_DRAW_MS || longest >= SLOW_TASK_MS;
+    if (statsSent && !slow) return;
+    const m = {
+      t: "stats", video: videoIn, frames: s.frames, drawn: s.drawn, skips: s.skips, queue: s.queueMax,
+      draw: Math.round(s.drawMax * 10) / 10, long: tasks, longest: Math.round(longest),
+    };
+    if (!statsSent) m.browser = navigator.userAgent;
+    statsSent = true;
+    send(m);
   }
 
   // ---- Sound ----
@@ -920,6 +981,7 @@
   window.addEventListener("blur", () => releaseAll(true));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) releaseAll(true);
+    sendView();
   });
 
   // ---- The clipboard ----
@@ -1211,10 +1273,14 @@
     $("no-codecs").hidden = false;
     $("pin-go").disabled = true;
     pin.disabled = true;
-  } else if (sessionStorage.getItem(TOKEN)) {
-    doorWait("Connecting…");
-    connect(null);
   } else {
-    doorPin(null);
+    startVideo();
+    watchLongTasks();
+    if (sessionStorage.getItem(TOKEN)) {
+      doorWait("Connecting…");
+      connect(null);
+    } else {
+      doorPin(null);
+    }
   }
 })();

@@ -2,6 +2,12 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.07
+
+- Computer: smoother DeX in the browser. The page decodes and draws the video off its main thread, so the mouse, keys and animations no longer wait for the picture.
+- Computer: DeX no longer drops and reconnects while its browser tab is in the background, minimized or covered by another window. Chrome slows a hidden tab's timers (to once a minute after five minutes), which used to look like a lost connection; the page now keeps in touch from its video thread, and while it is hidden the phone sends no video (the sound goes on) and waits longer before giving up. The picture comes back at once when the tab is shown.
+- Computer: the page tells the phone how it keeps up (frames drawn and skipped, its slowest drawing, long pauses, the browser), and pc.log notes it, so a slow computer can be told from a slow network.
+
 ## v1.11.06
 
 - Computer: typing works whatever language the phone's keyboard is in. When the computer types in another language (Hebrew or English), F-Dex switches the phone's keyboard to it, and gives the phone its own language back when the computer leaves.
