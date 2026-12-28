@@ -902,6 +902,13 @@
 
                     <LinearLayout style="@style/FDex.Card">
 
+                        <!-- The screen F-Dex opens on. -->
+                        <include
+                            android:id="@+id/default_place"
+                            layout="@layout/row_value" />
+
+                        <View style="@style/FDex.Divider" />
+
                         <!-- Quick-settings buttons. -->
                         <LinearLayout
                             android:layout_width="match_parent"

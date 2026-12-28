@@ -73,6 +73,10 @@ public final class MainActivity extends Activity
     private static final String KEY_SETTINGS = "settings";
     private static final String KEY_SESSION_SETTINGS = "session_settings";
     private static final String KEY_WIDE = "wide";
+    /** The screen picked when F-Dex opens, a {@link Hero.Place} name; This screen if unset. */
+    private static final String PREF_DEFAULT_PLACE = "default_place";
+    /** The screens F-Dex can open on, as the Default screen menu lists them. */
+    private static final Hero.Place[] DEFAULT_PLACES = {Hero.Place.PHONE, Hero.Place.TV, Hero.Place.PC};
     /** The desktop size segments, left to right (see {@link Hero#SEGMENT_LEVELS}). */
     private static final int[] SEGMENT_IDS = {
             R.id.density_tiny, R.id.density_small, R.id.density_normal, R.id.density_large};
@@ -186,6 +190,7 @@ public final class MainActivity extends Activity
     private Button pcStart;
 
     private View carResolution;
+    private View defaultPlaceRow;
     private View carSource;
     private Button carSourceAction;
 
@@ -253,6 +258,7 @@ public final class MainActivity extends Activity
         castPrefs = CastController.prefs(this);
 
         wide = getResources().getConfiguration().screenWidthDp >= WIDE_DP;
+        selected = defaultPlace();
         if (savedInstanceState != null) {
             try {
                 selected = Hero.Place.valueOf(savedInstanceState.getString(KEY_SELECTED, selected.name()));
@@ -263,6 +269,9 @@ public final class MainActivity extends Activity
             sessionSettings = savedInstanceState.getBoolean(KEY_SESSION_SETTINGS);
             // Folded from open: the place ticked there opens as its page.
             if (savedInstanceState.getBoolean(KEY_WIDE, wide) && !wide) pageOpen = selected != Hero.Place.PHONE;
+        } else {
+            // Folded, another default screen opens as its page.
+            pageOpen = !wide && selected != Hero.Place.PHONE;
         }
 
         findViews();
@@ -618,6 +627,18 @@ public final class MainActivity extends Activity
                 return R.id.page_other;
             default:
                 return R.id.page_phone;
+        }
+    }
+
+    /** The place's name, as on home. */
+    private static int destName(Hero.Place place) {
+        switch (place) {
+            case TV:
+                return R.string.dest_tv;
+            case PC:
+                return R.string.dest_pc;
+            default:
+                return R.string.dest_phone;
         }
     }
 
@@ -1487,6 +1508,8 @@ public final class MainActivity extends Activity
         chipCast.setOnClickListener(v -> requestTile(CastTileService.class,
                 R.string.cast_tile_label, R.drawable.ic_cast, R.string.toast_cast_tile_exists));
 
+        setUpDefaultPlace();
+
         row(R.id.updates, R.drawable.ic_update, R.string.updates_title);
         updatesRow.findViewById(R.id.row_end).setVisibility(View.GONE);
         updatesRow.setOnClickListener(v -> {
@@ -1500,6 +1523,42 @@ public final class MainActivity extends Activity
 
         View version = infoRow(R.id.version, R.drawable.ic_logo, R.string.settings_version_title);
         setRowText(version, BuildConfig.VERSION_NAME);
+    }
+
+    /** The screen F-Dex opens on: a tap offers them, and picks the one chosen now too. */
+    private void setUpDefaultPlace() {
+        defaultPlaceRow = row(R.id.default_place, R.drawable.ic_home, R.string.default_place_title);
+        defaultPlaceRow.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, defaultPlaceRow.findViewById(R.id.row_end));
+            Menu items = menu.getMenu();
+            for (Hero.Place place : DEFAULT_PLACES) {
+                items.add(Menu.NONE, place.ordinal(), Menu.NONE, destName(place));
+            }
+            items.setGroupCheckable(Menu.NONE, true, true);
+            items.findItem(defaultPlace().ordinal()).setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                Hero.Place place = Hero.Place.values()[item.getItemId()];
+                castPrefs.edit().putString(PREF_DEFAULT_PLACE, place.name()).apply();
+                selected = place;
+                showDefaultPlace();
+                return true;
+            });
+            menu.show();
+        });
+        showDefaultPlace();
+    }
+
+    private void showDefaultPlace() {
+        setRowText(defaultPlaceRow, getString(R.string.default_place_value, getString(destName(defaultPlace()))));
+    }
+
+    /** The screen picked when F-Dex opens. */
+    private Hero.Place defaultPlace() {
+        String name = castPrefs.getString(PREF_DEFAULT_PLACE, null);
+        for (Hero.Place place : DEFAULT_PLACES) {
+            if (place.name().equals(name)) return place;
+        }
+        return Hero.Place.PHONE;
     }
 
     private void refreshChips() {
