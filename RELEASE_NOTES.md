@@ -2,6 +2,11 @@
 
 Version rule: `v1.xx.yy`, `xx` = pull-request number, `yy` = commit number within that pull request.
 
+## v1.11.09
+
+- Computer: no more stops of a second or more in a drag or an animation. When a few frames came at once (a busy Wi-Fi or computer), the page threw them away and waited for the next full picture; now it draws them in a moment, and waits only when it is half a second behind.
+- Computer: pc.log tells how many frames waited for a full picture and the longest wait, and the phone's log how soon its encoder answers.
+
 ## v1.11.08
 
 - Settings: **Default screen** picks the screen F-Dex opens on: This screen, TV or Computer. On the open Fold it is ticked with its page beside; folded, its page opens (back goes home).

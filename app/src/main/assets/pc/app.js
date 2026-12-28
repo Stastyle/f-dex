@@ -36,6 +36,8 @@
   /** A video frame drawn this slowly, or the page busy this long, is slow (ms). */
   const SLOW_DRAW_MS = 8;
   const SLOW_TASK_MS = 100;
+  /** A key frame that came this late (ms) after it was wanted is worth the phone's log. */
+  const SLOW_KEY_MS = 250;
   /** MouseEvent.buttons bit of each MouseEvent.button. */
   const BUTTON_BITS = [1, 4, 2, 8, 16];
   const SOUND_RATE = 48000;
@@ -723,11 +725,12 @@
     longTasks = 0;
     longestTask = 0;
     if (!s || !inside || lockedNow) return;
-    const slow = s.skips > 0 || s.drawMax >= SLOW_DRAW_MS || longest >= SLOW_TASK_MS;
+    const slow = s.skips > 0 || s.keyWait >= SLOW_KEY_MS || s.drawMax >= SLOW_DRAW_MS || longest >= SLOW_TASK_MS;
     if (statsSent && !slow) return;
     const m = {
-      t: "stats", video: videoIn, frames: s.frames, drawn: s.drawn, skips: s.skips, queue: s.queueMax,
-      draw: Math.round(s.drawMax * 10) / 10, long: tasks, longest: Math.round(longest),
+      t: "stats", video: videoIn, frames: s.frames, drawn: s.drawn, skips: s.skips, lost: s.lost,
+      keyWait: Math.round(s.keyWait), queue: s.queueMax, draw: Math.round(s.drawMax * 10) / 10,
+      long: tasks, longest: Math.round(longest),
     };
     if (!statsSent) m.browser = navigator.userAgent;
     statsSent = true;
@@ -981,6 +984,8 @@
   window.addEventListener("blur", () => releaseAll(true));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) releaseAll(true);
+    // Shown: the phone starts again from a key frame; the wait for it is timed.
+    else if (video && inside) video.wantKey();
     sendView();
   });
 

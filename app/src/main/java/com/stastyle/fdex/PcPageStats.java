@@ -6,8 +6,8 @@ import java.util.Locale;
 
 /**
  * The page's word on how it keeps up ({@code "stats"}), as a line in pc.log: where it draws the
- * video, the frames it got, drew and skipped, its slowest drawing, and how long its busiest
- * moments held up the mouse. It tells a slow computer or browser from a slow network. Pure, so
+ * video, the frames it got, drew and skipped, how long it waited for a key frame, its slowest
+ * drawing, and how long its busiest moments held up the mouse. It tells a slow computer or browser from a slow network. Pure, so
  * it is unit-tested.
  */
 final class PcPageStats {
@@ -23,10 +23,12 @@ final class PcPageStats {
     static String line(JSONObject m) {
         String video = "worker".equals(m.optString("video")) ? "in a worker" : "on the page";
         String s = String.format(Locale.US,
-                "page: video %s, %d frames, %d drawn, %d skipped to a key frame, decode queue up to %d,"
-                        + " slowest drawing %.1f ms; %d long tasks, longest %d ms",
-                video, count(m, "frames"), count(m, "drawn"), count(m, "skips"), count(m, "queue"),
-                Math.max(0, Math.min(m.optDouble("draw", 0), 1e6)), count(m, "long"), count(m, "longest"));
+                "page: video %s, %d frames, %d drawn, %d skipped to a key frame, %d not shown waiting for one,"
+                        + " longest wait %d ms, decode queue up to %d, slowest drawing %.1f ms;"
+                        + " %d long tasks, longest %d ms",
+                video, count(m, "frames"), count(m, "drawn"), count(m, "skips"), count(m, "lost"),
+                count(m, "keyWait"), count(m, "queue"), Math.max(0, Math.min(m.optDouble("draw", 0), 1e6)),
+                count(m, "long"), count(m, "longest"));
         String browser = m.optString("browser", "");
         if (!browser.isEmpty()) s += "; " + printable(browser);
         return s;
