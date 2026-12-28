@@ -179,6 +179,8 @@
 
     <!-- Settings. -->
     <string name="settings_general">General</string>
+    <string name="default_place_title">Default screen</string>
+    <string name="default_place_value">%1$s, picked when F-Dex opens</string>
     <string name="settings_version_title">Installed version</string>
 
     <!-- The session screen. -->
